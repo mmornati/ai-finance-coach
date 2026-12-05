@@ -175,3 +175,7 @@ nav:
       - Languages: i18n.md
   - FAQ: faq.md
   - Changelog: changelog.md
+
+# Page views, counted without cookies on the author's server (see assets/hit.js).
+extra_javascript:
+  - assets/hit.js
