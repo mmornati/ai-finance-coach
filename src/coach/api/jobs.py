@@ -32,12 +32,18 @@ class Job:
         self.results: list = []
         self.log: list[str] = []
         self.url: Optional[str] = None  # connect: the bank's login page
+        self.auth_state: Optional[str] = None  # remote connect: the one-time state its /callback must carry (never returned)
+        self.last_state: Optional[str] = None  # remote connect: the state already used or expired, and what its page said
+        self.last_outcome: Optional[tuple] = None
         self.extra: dict = {}
 
     def to_dict(self) -> dict:
         return {"kind": self.kind, "state": self.state, "started_at": self.started_at,
                 "finished_at": self.finished_at, "message": self.message, "message_msg": self.message_msg, "results": self.results,
                 "log": self.log[-30:], "url": self.url, **self.extra}
+
+
+TOO_LATE = "The bank login took too long, so this connection was given up: start it again from the app."
 
 
 class Busy(RuntimeError):
@@ -52,9 +58,26 @@ class Jobs:
         self.auth_job = Job("connect")
         self._lock = threading.Lock()
 
+    def _expired(self, job: Job) -> bool:
+        """A remote connect waits for the bank's redirect; past [callback] timeout it is given up (she never came back)."""
+        if job.state != "running" or not job.auth_state or not job.started_at:
+            return False
+        age = dt.datetime.now(dt.timezone.utc) - dt.datetime.fromisoformat(job.started_at)
+        if age.total_seconds() <= self.state.cfg.callback_timeout:
+            return False
+        msg = server_msg("job.authIncomplete", "the authorisation did not complete: the bank login was not completed in time",
+                         detail="the bank login was not completed in time")
+        job.last_state, job.last_outcome = job.auth_state, (False, "Connection failed", TOO_LATE)
+        job.state, job.message, job.message_msg, job.auth_state, job.finished_at = "failed", msg["text"], msg, None, _now()
+        return True
+
+    def expire_stale(self) -> None:
+        with self._lock:
+            self._expired(self.auth_job)
+
     def _start(self, job: Job, fn: Callable) -> None:
         with self._lock:
-            if job.state == "running":
+            if job.state == "running" and not self._expired(job):
                 raise Busy(f"a {job.kind} is already running")
             job.__init__(job.kind)
             job.state, job.started_at = "running", _now()
@@ -101,9 +124,10 @@ class Jobs:
 
     # ------------------------------------------------------------ connect / reconnect
     def start_connect(self, bank: str, country: str, days: int, replaces: Optional[str] = None,
-                      replace: bool = False) -> Job:
+                      replace: bool = False, host: Optional[str] = None) -> Job:
         cfg = self.state.cfg
-        cfg.require_redirect()
+        loopback = cfg.require_redirect()
+        redirect = cfg.redirect_for(host)              # the web app's own /callback when started through its remote host
         client = EnableBankingClient.from_config(cfg)           # validates the Enable Banking settings now
         job = self.auth_job
         # a clash (second consent for the same bank) is refused before anything starts
@@ -112,6 +136,18 @@ class Jobs:
             replaces = auth.check_single_consent(con0, bank, country, replace or bool(replaces)) or replaces
         finally:
             con0.close()
+
+        if redirect != loopback:
+            def run_remote():                          # no server to wait on: GET /callback finishes it (finish_remote)
+                con = self.state.new_connection()
+                try:
+                    job.auth_state, job.url = auth.start_auth(con, client, cfg, bank, country, days, replaces, redirect=redirect)
+                except Exception as e:                    # noqa: BLE001
+                    job.state, job.message, job.finished_at = "failed", f"{type(e).__name__}: {str(e)[:200]}", _now()
+                finally:
+                    con.close()
+            self._start(job, run_remote)
+            return job
 
         def run():
             con = self.state.new_connection()
@@ -138,6 +174,46 @@ class Jobs:
                 self.state.touch()
         self._start(job, run)
         return job
+
+    def finish_remote(self, params: dict) -> tuple[bool, str, str]:
+        """The bank's redirect to the web app's /callback: (ok, page title, page message). Authorised by the one-time state
+        of the running remote connect only (the session cookie is SameSite=Strict: the bank's redirect does not carry it)."""
+        job, cfg = self.auth_job, self.state.cfg
+        with self._lock:
+            self._expired(job)
+            st = params.get("state")
+            if st and st == job.last_state and job.last_outcome:     # a reload, or the bank's redirect after the timeout
+                return job.last_outcome
+            if job.state != "running" or not job.auth_state or st != job.auth_state:
+                return False, "Connection failed", "Unknown or already used address: it was not started by the running connection."
+            job.auth_state, job.last_state = None, st    # claimed: a reload gets the outcome below, never a second exchange
+
+        def end(ok: bool, title: str, text: str) -> tuple[bool, str, str]:
+            if ok:
+                msg = server_msg("job.connected", "connected")
+            else:
+                msg = server_msg("job.authIncomplete", "the authorisation did not complete: " + text, detail=text)
+            job.state, job.message, job.message_msg, job.finished_at = ("done" if ok else "failed"), msg["text"], msg, _now()
+            job.last_outcome = (ok, title, text)
+            self.state.touch()
+            return ok, title, text
+
+        if "error" in params:
+            return end(False, "Connection failed", "The bank reported an error or the login was cancelled; nothing was connected.")
+        if not params.get("code"):
+            return end(False, "Connection failed", "The redirect carried no authorisation code.")
+        con = self.state.new_connection()
+        try:
+            info = auth.complete_auth(con, EnableBankingClient.from_config(cfg), params["code"], st)
+        except Exception as e:                          # noqa: BLE001 - the page never shows the bank's body (it could echo the code)
+            job.log.append(auth._friendly(e))
+            return end(False, "Connection failed", "Completing the session failed: start the connection again.")
+        finally:
+            con.close()
+        if not info["accounts"]:
+            return end(False, "No accounts shared", auth.NO_ACCOUNTS.format(bank=info["bank"]))
+        auth.print_completion(info, job.log.append)
+        return end(True, "Bank connected", f"{info['bank']} connected.")
 
     def reconnect_args(self, target: str) -> tuple[str, str, str]:
         """(bank, country, session id) of the consent to renew."""

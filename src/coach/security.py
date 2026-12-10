@@ -624,6 +624,12 @@ def audit(cfg, *, scan_root: Optional[Path] = None, lsof: Optional[LsofRunner] =
             add(Check("exposure", "callback_loopback", WARN, "the redirect URL is not local", str(e)))
     else:
         add(Check("exposure", "callback_loopback", INFO, "no redirect URL configured"))
+    if cfg.eb_remote_redirect_url:     # load_config already refused it unless its host is an allowed remote host of the web app
+        host = urlparse(cfg.eb_remote_redirect_url).hostname
+        add(Check("exposure", "callback_remote", WARN, f"the bank can also send the browser back to the web app on {host} "
+                  "(remote_redirect_url): keep that host private (tailnet only)"))
+    else:
+        add(Check("exposure", "callback_remote", INFO, "no remote redirect URL: bank logins finish on this machine only"))
     td = cfg.tls_dir
     if td.exists():
         loose_tls = [p for p in td.iterdir() if p.is_file() and p.suffix == ".key" and _loose(_mode(p))]     # a certificate is public

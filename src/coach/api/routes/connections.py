@@ -8,7 +8,7 @@ import uuid
 from pathlib import Path, PurePath
 from typing import Optional
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from pydantic import BaseModel, Field
 
 from coach.api.deps import get_state
@@ -125,18 +125,20 @@ def _start(state: AppState, **kw):
 
 
 @router.post("/connections/connect", summary="Start a bank connection: returns once the bank's login page is ready (poll /connections/auth/status)")
-def connect(req: ConnectRequest, state: AppState = Depends(get_state)):
-    return _start(state, bank=req.bank, country=req.country.upper(), days=req.days, replace=req.replace)
+def connect(req: ConnectRequest, request: Request, state: AppState = Depends(get_state)):
+    return _start(state, bank=req.bank, country=req.country.upper(), days=req.days, replace=req.replace,
+                  host=request.headers.get("host"))
 
 
 @router.post("/connections/reconnect", summary="Renew a consent for the same bank (the old session is retired when the new one completes)")
-def reconnect(req: ReconnectRequest, state: AppState = Depends(get_state)):
+def reconnect(req: ReconnectRequest, request: Request, state: AppState = Depends(get_state)):
     bank, country, sid = state.jobs.reconnect_args(req.session_id)
-    return _start(state, bank=bank, country=country, days=req.days, replaces=sid)
+    return _start(state, bank=bank, country=country, days=req.days, replaces=sid, host=request.headers.get("host"))
 
 
 @router.get("/connections/auth/status", summary="State of the running authorisation: waiting (with the bank URL), done, failed")
 def auth_status(state: AppState = Depends(get_state)):
+    state.jobs.expire_stale()
     return state.jobs.auth_job.to_dict()
 
 

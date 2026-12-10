@@ -48,7 +48,8 @@ no secret value is ever printed). `coach schedule run` runs it weekly as a warn-
 ```
 
 1. **Machine boundary**: nothing listens beyond loopback (the web app refuses a non-loopback bind without `allow_remote` + a TLS acknowledgement +
-   allowed hosts; the MCP server is stdio; the callback server binds loopback and only runs during `connect`). The audit checks the configuration
+   allowed hosts; the MCP server is stdio; the callback server binds loopback and only runs during `connect`; an optional `remote_redirect_url` lets a bank login finish on the web
+   app's own `/callback`, on an allowed remote host only, keyed by the one-time `state`). The audit checks the configuration
    and, when a `coach ui` is running, the real listening sockets.
 2. **Redaction boundary**: everything that leaves toward a model passes the redaction layer (docs/privacy.md); the finance tools hand a model
    pseudonyms, hashed refs and computed figures, and wrap third-party text as `untrusted_text`.
@@ -76,7 +77,7 @@ no secret value is ever printed). `coach schedule run` runs it weekly as a warn-
 | exposure | `[ui]` bind: loopback, or `allow_remote` + `remote_tls_ack` + `allowed_hosts` | non-loopback without allow_remote, or remote without TLS ack = critical; remote with ack = warn |
 | exposure | listening sockets: `lsof -nP -iTCP -sTCP:LISTEN` parsed (read-only; skipped when lsof is missing; not run by the scheduled job) | a coach port on a non-loopback address = critical; another Python listener on a non-loopback address = warn |
 | exposure | MCP server is stdio only (source + `.mcp.json` has no `url` / sse server) | network MCP = critical |
-| exposure | callback server loopback (the redirect URL host); TLS key files private | non-local redirect = warn; loose TLS key = critical |
+| exposure | callback server loopback (the redirect URL host); remote redirect URL; TLS key files private | non-local redirect = warn; remote redirect URL set = warn; loose TLS key = critical |
 | exposure | `.claude/settings.json` holds deny rules | none = warn |
 | exposure | the privacy mode (info) | |
 

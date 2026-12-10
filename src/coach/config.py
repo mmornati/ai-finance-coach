@@ -8,6 +8,7 @@ from __future__ import annotations
 import json
 import os
 import re
+from urllib.parse import urlparse
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -131,6 +132,7 @@ class Config:
     db_auto_migrate: bool = True         # connect() applies pending migrations; false = only `coach db migrate` does
     eb_app_id: str | None = None
     eb_redirect_url: str | None = None
+    eb_remote_redirect_url: str | None = None   # [enable_banking] remote_redirect_url: the web app's own /callback on an allowed remote host
     eb_private_key_path: str | None = None
     eb_api_url: str = DEFAULT_API_URL
     llm_backend: str = "claude-code"
@@ -255,6 +257,14 @@ class Config:
                               "(must be whitelisted in your Enable Banking app)")
         return self.eb_redirect_url
 
+    def redirect_for(self, host: str | None) -> str:
+        """The redirect URL for a connect started through `host` (the request's Host header): the remote one when the
+        request came through its host, else the loopback one (the Mac, the CLI)."""
+        if self.eb_remote_redirect_url and host:
+            if host.split(":")[0].lower() == (urlparse(self.eb_remote_redirect_url).hostname or ""):
+                return self.eb_remote_redirect_url
+        return self.require_redirect()
+
 
 def _path(root: Path, value: str | os.PathLike) -> Path:
     p = Path(value).expanduser()
@@ -323,6 +333,7 @@ def load_config(path: str | os.PathLike | None = None, env=None) -> Config:
         db_auto_migrate=_typed("db.auto_migrate", pick("db.auto_migrate", "db", True), bool),
         eb_app_id=eb("app_id", "EB_APP_ID"),
         eb_redirect_url=eb("redirect_url", "EB_REDIRECT_URL"),
+        eb_remote_redirect_url=eb("remote_redirect_url", "EB_REMOTE_REDIRECT_URL"),
         eb_private_key_path=eb("private_key_path", "EB_PRIVATE_KEY_PATH"),
         eb_api_url=_typed("enable_banking.api_url", pick("enable_banking.api_url", "enable_banking", DEFAULT_API_URL, "EB_API_URL"), str),
         llm_backend=_typed("llm.backend", pick("llm.backend", "llm", "claude-code"), str),
@@ -464,6 +475,13 @@ def load_config(path: str | os.PathLike | None = None, env=None) -> Config:
         raise ConfigError(f"ui.port must be between 1 and 65535, got {cfg.ui_port}")
     if not 1 <= cfg.ui_session_hours <= 24 * 30 or cfg.ui_key_rotation_days < 1:
         raise ConfigError("ui.session_hours must be between 1 and 720 and ui.key_rotation_days >= 1")
+    if cfg.eb_remote_redirect_url:
+        u = urlparse(cfg.eb_remote_redirect_url)
+        if u.scheme != "https" or not u.hostname:
+            raise ConfigError("enable_banking.remote_redirect_url must be an https:// address (the web app's own /callback)")
+        if not (cfg.ui_allow_remote and cfg.ui_remote_tls_ack and u.hostname in cfg.ui_allowed_hosts):
+            raise ConfigError("enable_banking.remote_redirect_url needs ui.allow_remote = true, ui.remote_tls_ack = true and its host "
+                              f"({u.hostname}) in ui.allowed_hosts: the bank sends the browser back to the web app there")
     if cfg.ui_sso not in ("none", "authentik"):
         raise ConfigError(f'ui.sso must be "none" or "authentik", got {cfg.ui_sso!r}')
     if cfg.ui_sso != "none":
@@ -501,6 +519,7 @@ def effective(cfg: Config) -> list[tuple[str, str, str]]:
         ("db.auto_migrate", str(cfg.db_auto_migrate).lower(), s.get("db.auto_migrate", "")),
         ("enable_banking.app_id", cfg.eb_app_id or "(unset)", s.get("enable_banking.app_id", "")),
         ("enable_banking.redirect_url", cfg.eb_redirect_url or "(unset)", s.get("enable_banking.redirect_url", "")),
+        ("enable_banking.remote_redirect_url", cfg.eb_remote_redirect_url or "(unset)", s.get("enable_banking.remote_redirect_url", "")),
         ("enable_banking.private_key_path", cfg.eb_private_key_path or "(unset)",
          s.get("enable_banking.private_key_path", "")),
         ("enable_banking.api_url", cfg.eb_api_url, s.get("enable_banking.api_url", "")),

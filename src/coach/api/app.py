@@ -235,6 +235,16 @@ def create_app(cfg: Config, *, insecure: bool = False, port: Optional[int] = Non
     def api_404(rest: str):
         return errors.respond(404, "not_found", f"no such endpoint /api/{rest}")
 
+    @app.get("/callback", include_in_schema=False)
+    def bank_callback(request: Request) -> HTMLResponse:
+        # The bank sends the browser back here after a connect started through the remote host ([enable_banking]
+        # remote_redirect_url). No session is required (the SameSite=Strict cookie does not come with the bank's redirect):
+        # the one-time state of the running connect is the key. The address carries the code: it is never logged.
+        from coach.ingest.callback import page_html
+        ok, title, message = state.jobs.finish_remote(dict(request.query_params))
+        return HTMLResponse(page_html(title, message + (" You can close this tab." if ok else ""), ok), status_code=200 if ok else 400,
+                            headers={"Cache-Control": "no-store", "Referrer-Policy": "no-referrer"})
+
     def index_response() -> Response:
         # The page shell carries no data and no cookie: the session starts only from the one-time login link.
         index = static / "index.html"

@@ -121,6 +121,11 @@ h1{{font-size:1.4rem}}.ok{{color:#176b2c}}.err{{color:#a1281f}}</style>
 <h1 class="{cls}">{title}</h1><p>{message}</p>"""
 
 
+def page_html(title: str, message: str, ok: bool) -> str:
+    """The small page the browser shows when the bank sends it back (the loopback server and the web app's /callback)."""
+    return PAGE.format(title=html.escape(title), message=html.escape(message), cls="ok" if ok else "err")
+
+
 CONN_SECONDS = 10      # hard cap for one connection (handshake + request), further bounded by the server deadline
 
 
@@ -251,8 +256,7 @@ class CallbackServer:
                 pass
 
             def _send(self, status, title, message, ok):
-                body = PAGE.format(title=html.escape(title), message=html.escape(message),
-                                   cls="ok" if ok else "err").encode()
+                body = page_html(title, message, ok).encode()
                 self.send_response(status)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))

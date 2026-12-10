@@ -76,6 +76,12 @@ default): an account at its limit is skipped and reported. The daily job syncs f
 4. Come back: the window finishes by itself. Your browser warns once about the local certificate of the redirect page; accept it.
 5. Run a sync to pull the history.
 
+From a phone or another computer (remote access): the bank must send the browser back to the web app, not to the Mac. Once, the owner
+adds `https://<your host>/callback` to the redirect URLs of the Enable Banking application and sets `[enable_banking] remote_redirect_url`
+to the same address (`<your host>` must be one of `[ui] allowed_hosts`). Then **Connect a bank** works the same way from any device, and
+the page after the bank login says whether it worked. Each new account is still linked once in the Enable Banking control panel
+(restricted mode): without that, the bank shares no accounts and the page says so.
+
 ### Reconnect
 
 Before a consent expires, press **Reconnect** on its card. You go through the bank's login again; when it completes, the old consent is

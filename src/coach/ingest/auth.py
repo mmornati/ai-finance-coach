@@ -74,8 +74,9 @@ def is_expired(created_at: str | None, now: datetime | None = None) -> bool:
     return d is not None and (now or datetime.now(timezone.utc)) - d > PENDING_MAX_AGE
 
 
-def start_auth(con, client, cfg, bank: str, country: str, days: int, replaces: str | None = None):
-    redirect = cfg.require_redirect()
+def start_auth(con, client, cfg, bank: str, country: str, days: int, replaces: str | None = None,
+               redirect: str | None = None):
+    redirect = redirect or cfg.require_redirect()
     state = str(uuid.uuid4())
     valid_until = (datetime.now(timezone.utc) + timedelta(days=days)).isoformat()
     res = client.call("POST", "/auth", json={
