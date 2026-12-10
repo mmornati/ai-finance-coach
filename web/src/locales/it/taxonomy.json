@@ -50,7 +50,9 @@
       "rental_property_loan": "Mutuo dell'immobile in affitto",
       "property_tax": "Imposta sugli immobili",
       "property_management": "Gestione dell'affitto",
-      "property_insurance": "Assicurazione del proprietario"
+      "property_insurance": "Assicurazione del proprietario",
+      "home_services": "Servizi domestici",
+      "supplies": "Prodotti per la casa"
     },
     "food": {
       "groceries": "Spesa",

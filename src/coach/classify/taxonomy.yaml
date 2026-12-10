@@ -26,6 +26,8 @@ housing:
   property_tax: Property tax (taxe fonciere) of an owned property, notably a rental one
   property_management: Letting agency / property management fees, rent collection and tenant search of a rental property
   property_insurance: Landlord insurance of a rental property (PNO, unpaid-rent cover GLI)
+  home_services: Housekeeping, cleaner, ironing, home help
+  supplies: Cleaning products, toiletries, household consumables (non-food)
 food:
   groceries: Supermarkets, grocers, butchers, bakeries for home, grocery delivery & meal kits
   restaurants: Restaurants, brasseries, pizzerias

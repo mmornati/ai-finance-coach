@@ -50,7 +50,9 @@
       "rental_property_loan": "Prêt du bien locatif",
       "property_tax": "Taxe foncière",
       "property_management": "Gestion locative",
-      "property_insurance": "Assurance propriétaire (PNO, GLI)"
+      "property_insurance": "Assurance propriétaire (PNO, GLI)",
+      "home_services": "Services à domicile",
+      "supplies": "Produits ménagers"
     },
     "food": {
       "groceries": "Courses",

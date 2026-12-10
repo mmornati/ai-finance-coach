@@ -50,7 +50,9 @@
       "rental_property_loan": "Rental property loan",
       "property_tax": "Property tax",
       "property_management": "Property management",
-      "property_insurance": "Landlord insurance"
+      "property_insurance": "Landlord insurance",
+      "home_services": "Home services",
+      "supplies": "Household supplies"
     },
     "food": {
       "groceries": "Groceries",
