@@ -249,6 +249,8 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
     ev_by_acc: dict[Optional[str], list[ForecastEvent]] = {u: [] for u in allowed}
     ev_by_acc[None] = []
     used: set[str] = set()
+    from coach.subs.decisions import stopped_series
+    stopped = stopped_series(ds.decisions, rec, today)
     for u in allowed:
         bal = ds.balance_of(u)
         start = (min(bal.as_of, today) if bal else today) + timedelta(days=1)
@@ -256,6 +258,8 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
             if x.account != u:
                 continue
             for dd, overdue in occurrences(x, start, end):
+                if x.id in stopped and dd > stopped[x.id]:
+                    continue                              # cancelled by the user
                 ev_by_acc[u].append(ForecastEvent(dd, u, ds.label(u), x.entity, x.expected_amount_c,
                                                   x.expected_amount_c if x.amount_mode == "fixed" else
                                                   (x.amount_high_c if x.expected_amount_c < 0 else x.amount_low_c),

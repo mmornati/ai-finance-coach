@@ -180,6 +180,23 @@ def cmd_recurring(a, cfg):
         con.commit()
         print(f"dismissed {a.id}")
         return
+    if what in ("dismiss", "undismiss"):
+        _no_asof_write(a)
+        if not a.id:
+            sys.exit("error: give the series id (see `coach recurring list --all`)")
+        if what == "undismiss":
+            if not recurring.undismiss_series(con, a.id):
+                sys.exit(f"error: {a.id!r} is not dismissed")
+            print(f"{a.id} is detected again")
+            return
+        if a.id in ds.dismissed_series:
+            print(f"{a.id} is already dismissed (undo: coach recurring undismiss {a.id})")
+            return
+        if a.id not in {x.id for x in res.series}:
+            sys.exit(f"error: no current recurring series {a.id!r}")
+        recurring.dismiss_series(con, a.id, a.note)
+        print(f"dismissed {a.id}: not recurring (undo: coach recurring undismiss {a.id})")
+        return
     if what == "missing":
         miss = recurring.missing_contracts(res)
         if a.json:

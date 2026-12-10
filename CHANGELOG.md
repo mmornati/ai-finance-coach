@@ -25,6 +25,14 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   comments and a summary checked against the privacy rules of `CLAUDE.md`, then an approval once every CI check is green.
   Merging and releasing stay manual; fork pull requests are reviewed only on request (`@claude review`).
 
+### Fixed: upcoming payments that will not come
+- A series of only two payments (quarterly or yearly) is dropped once its third payment is missed (the last one is older than the
+  cadence's maximum gap): two payments three months apart are no longer projected for months after the rhythm broke.
+- A confirmed `cancelled` / `switched` decision stops the series in the calendar and the forecast after its effective date, unless the
+  bank data contradicts it (a payment after the date): the series keeps being projected and the "still charged" reminder shows.
+- `coach recurring dismiss ID [--note]` marks a detected series as not recurring (one-off purchases that line up); every detection drops
+  it. `coach recurring undismiss ID` undoes it. Stored in `recurring_dismissals` (migration 0027).
+
 ### Added: optional LLM usage log line
 - With `COACH_USAGE_LOG=1`, each recorded model call also writes one JSON line on stderr (model, job, tokens, cost, duration; never a
   prompt or an answer), so a log collector on the same machine can chart it. Off by default, and the app makes no new network call.

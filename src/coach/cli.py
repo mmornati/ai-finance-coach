@@ -516,9 +516,11 @@ def build_parser() -> argparse.ArgumentParser:
     common_flags(s); s.add_argument("--months", type=int, default=6)
     s.add_argument("--by", choices=["purpose", "owner", "all"], help="also print the breakdown per account purpose / owner")
     s.add_argument("--current", action="store_true", help="include the current (partial) month")
-    s = add(sub, "recurring", ac.cmd_recurring, "recurring payments: list | changes (price changes) | missing (no contract) | refresh")
-    s.add_argument("what", nargs="?", default="list", choices=["list", "changes", "missing", "refresh", "dismiss-change"])
-    s.add_argument("id", nargs="?", help="dismiss-change: the price change id (see `coach recurring changes`)")
+    s = add(sub, "recurring", ac.cmd_recurring, "recurring payments: list | changes (price changes) | missing (no contract) | refresh | "
+            "dismiss ID (not recurring) | undismiss ID")
+    s.add_argument("what", nargs="?", default="list", choices=["list", "changes", "missing", "refresh", "dismiss-change", "dismiss", "undismiss"])
+    s.add_argument("id", nargs="?", help="dismiss-change: the price change id (see `coach recurring changes`); "
+                                         "dismiss / undismiss: the series id (see `coach recurring list --all`)")
     common_flags(s); s.add_argument("--all", action="store_true", help="include ended series (changes: include dismissed ones)")
     s.add_argument("--refresh", action="store_true", help="also store the result in the recurring_series table (reads never write otherwise)")
     s.add_argument("--note")

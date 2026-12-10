@@ -24,8 +24,10 @@ Algorithm
        `recurring_variable_categories`), then only the cadence matters.
     5. A group whose amounts do not fit (e.g. several subscriptions of one merchant) is split into amount clusters
        (greedy, +-tolerance) and each cluster is tested again as a fixed series.
-    6. Needs >= 3 occurrences (`recurring_min_occurrences`); a yearly cadence is accepted with 2, with an explicit
-       low confidence (<= 0.5).
+    6. Needs >= 3 occurrences (`recurring_min_occurrences`); a yearly or quarterly cadence (bills, insurance, charity...)
+       is accepted with 2, with an explicit low confidence (<= 0.5), until the third payment is missed (the last one is
+       older than the cadence's maximum gap): then the pair is dropped.
+    8. A series the user dismissed (`coach recurring dismiss`, table ``recurring_dismissals``) is not recurring: dropped.
     7. next_expected = last occurrence + one cadence step (calendar months, day clamped). A series is ``ended`` when the
        last occurrence is older than 1.5x the cadence (`recurring_ended_factor`); an active series whose next date is
        already past is ``overdue`` (the forecast puts it on the next day).
@@ -429,6 +431,8 @@ def _detect_group(ds: Dataset, direction: str, key: str, account: str, txs: list
         cad = detect_cadence([t.date for t in c])
         if not cad or not accept(len(c), cad[0]):
             return None
+        if len(c) == 2 and (ds.today - c[-1].date).days > CADENCES[cad[0]][1][1]:
+            return None                                       # the third payment did not come: two payments were a coincidence
         am = amount_mode(c, cad[1], allow_variable)
         return _build(ds, direction, key, account, c, cad[0], am[0], cad[1], am[1], am[2]) if am else None
 
@@ -581,6 +585,8 @@ def detect_recurring(ds: Dataset, scope: Optional[Scope] = None, include_ended: 
     by_key = {t.key: t for t in ds.whole}
     series = _absorb_renamed(ds, _merge_successors(ds, series, by_key), by_key)
     carry_ids(ds, series)
+    if ds.dismissed_series:
+        series = [x for x in series if x.id not in ds.dismissed_series]
     if not include_ended:
         series = [x for x in series if x.status == "active"]
     series.sort(key=lambda x: (x.status != "active", -x.yearly_cost_c, x.id))
@@ -686,3 +692,22 @@ def stored_series(con, include_ended: bool = True, today: Optional[date] = None,
             out.append(d_)
     out.sort(key=lambda d_: d_["status"] != "active")
     return out
+
+
+def dismiss_series(con, series_id: str, note: Optional[str] = None, now_iso: Optional[str] = None) -> None:
+    """Remember that a detected series is NOT recurring (one-off purchases that happen to line up): it is dropped by every
+    detection, so it leaves the calendar, the forecast and the subscription lists."""
+    import datetime as _dt
+    con.execute("INSERT OR REPLACE INTO recurring_dismissals(id, dismissed_at, note) VALUES (?,?,?)",
+                (series_id, now_iso or _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), note))
+    con.commit()
+
+
+def undismiss_series(con, series_id: str) -> bool:
+    n = con.execute("DELETE FROM recurring_dismissals WHERE id = ?", (series_id,)).rowcount
+    con.commit()
+    return n > 0
+
+
+def dismissed_series(con) -> frozenset:
+    return frozenset(r[0] for r in con.execute("SELECT id FROM recurring_dismissals"))

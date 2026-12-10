@@ -159,6 +159,7 @@ class Dataset:
     last_sync: dict = field(default_factory=dict)        # uid -> date of the last successful sync (kept for the person views)
     stats: dict = field(default_factory=dict)            # uid -> (first, last, n) booked transactions (same)
     member: Optional[str] = None                          # set on a person view (see member_view)
+    dismissed_series: frozenset = frozenset()             # series ids the user dismissed as not recurring
     owned: Optional[frozenset] = None                     # on a person view: the uids of the accounts that person OWNS (the only ones with a balance of theirs)
     _cache: dict = field(default_factory=dict, repr=False)
 
@@ -365,6 +366,10 @@ def load_dataset(con, memory_dir=None, *, today: Optional[dt.date] = None, setti
         decisions = decisions_mod.load(con, states=("confirmed",))
     except Exception:                                      # noqa: BLE001 - table absent (migration pending): no decisions
         decisions = []
+    try:
+        dismissed = frozenset(r[0] for r in con.execute("SELECT id FROM recurring_dismissals"))
+    except Exception:                                      # noqa: BLE001 - table absent (migration pending): none
+        dismissed = frozenset()
     return Dataset(today, settings, accounts, txs, CoverageModel(accounts, stats, last_sync, today),
                    memory, load_balances(con, accounts, today), meta,
-                   consents, sorted(foreign), stored, decisions, last_sync, stats)
+                   consents, sorted(foreign), stored, decisions, last_sync, stats, dismissed_series=dismissed)
