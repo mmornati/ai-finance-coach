@@ -93,6 +93,7 @@ class Outcome:
     success: bool
     message: str
     http_status: int = 200
+    title: str = ""        # page heading; default "Bank connected" / "Connection failed"
 
 
 @dataclass
@@ -272,11 +273,10 @@ class CallbackServer:
                 except Exception as e:
                     outcome = Outcome(True, False, f"{type(e).__name__}: {e}"[:300], 500)
                 if outcome.success:
-                    self._send(200, "Bank connected", outcome.message + " You can close this tab and go back "
-                               "to the terminal.", True)
+                    self._send(200, outcome.title or "Bank connected", outcome.message + " You can close this tab.", True)
                 else:
                     self._send(outcome.http_status if outcome.http_status != 200 else 400,
-                               "Connection failed", outcome.message, False)
+                               outcome.title or "Connection failed", outcome.message, False)
                 if outcome.done:
                     owner._result = CallbackResult("ok" if outcome.success else "error", outcome.message)
 

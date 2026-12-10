@@ -52,10 +52,7 @@ def cmd_connect(a, cfg):
     con = connect(cfg, insecure=a.insecure)  # open (and validate) the DB BEFORE calling the bank
     try:
         replace = getattr(a, "replace", False)
-        auth.check_single_consent(con, a.bank, a.country, replace)
-        replaces = None
-        if replace and (c := auth.active_session_for(con, a.bank, a.country)):
-            replaces = c.session_id
+        replaces = auth.check_single_consent(con, a.bank, a.country, replace)
         code = auth.connect_flow(con, client, cfg, a.bank, a.country, a.days, replaces,
                                  no_server=getattr(a, "no_server", True), no_browser=_no_browser(a),
                                  timeout=getattr(a, "timeout", None))

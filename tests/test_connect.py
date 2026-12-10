@@ -613,3 +613,20 @@ def test_item7_port_already_served_by_a_wildcard_listener_is_refused(tmp_path):
     srv = cb.CallbackServer(f"https://127.0.0.1:{port}/callback", lambda p: None, tls_dir=tmp_path / "tls")
     srv.bind()                                                                  # free again: binds fine
     srv.close()
+
+
+
+def test_empty_consent_does_not_block_and_is_replaced(con):
+    add_bank(con, "s-empty", "Bank", "FR", [])                                   # the bank shared no account
+    assert auth.check_single_consent(con, "Bank", "FR", replace=False) == "s-empty"
+
+
+def test_callback_with_no_accounts_says_so(eb_cfg):
+    connect(eb_cfg, insecure=True, create=True).close()
+    fc = FakeClient(codes={"C": session_payload("s1", "Bank", "FR", [])})
+    t, box, ready = run_flow_in_thread(eb_cfg, fc)
+    assert ready.wait(10) and "exc" not in box
+    r = get(eb_cfg, box, "/callback", state=box["state"], code="C")
+    assert "No accounts shared" in r.text and "Bank connected" not in r.text and "Enable Banking" in r.text
+    t.join(10)
+    assert box["code"] == 1 and any("shared no accounts" in l for l in box["out"])

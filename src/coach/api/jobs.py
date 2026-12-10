@@ -109,7 +109,7 @@ class Jobs:
         # a clash (second consent for the same bank) is refused before anything starts
         con0 = self.state.new_connection()
         try:
-            auth.check_single_consent(con0, bank, country, replace or bool(replaces))
+            replaces = auth.check_single_consent(con0, bank, country, replace or bool(replaces)) or replaces
         finally:
             con0.close()
 
