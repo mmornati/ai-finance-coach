@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import pytest
 
 from coach.analytics.report import build_report, coverage
-from coach.classify import commands as cc, entities, knn, rules as rules_mod, splits, taxonomy
+from coach.classify import commands as cc, corrections, entities, knn, rules as rules_mod, splits, taxonomy
 from coach.classify.rules import categorised, resolve
 from coach.db import connect
 from helpers import add_bank, add_tx
@@ -158,6 +158,18 @@ def test_review_queue_lists_merchants_held_back_from_the_llm(cfg, con):
     tx(con, "p1", "VASSEUR T", -50.0, ttype="transfer_out")
     rows = cc.review_rows(con, cfg)
     assert rows and rows[0]["reason"] == "held_back_person_like"
+
+
+def test_review_queue_leaves_out_transactions_fixed_one_by_one(cfg, con):
+    # a per-transaction override already decides that payment: the merchant stays only for the payments still undecided
+    tx(con, "o1", "ONE OFF SHOP", -80.0)
+    tx(con, "m1", "MIXED SHOP", -30.0)
+    tx(con, "m2", "MIXED SHOP", -70.0)
+    corrections.set_override(con, "o1", "shopping.gifts_flowers", None)
+    corrections.set_override(con, "m2", "shopping.gifts_flowers", None)
+    rows = {r["key"]: r for r in cc.review_rows(con, cfg)}
+    assert "ONE OFF SHOP" not in rows
+    assert rows["MIXED SHOP"]["n"] == 1 and rows["MIXED SHOP"]["at_stake"] == 30.0
 
 
 # ================================================================ E2-11 kNN
