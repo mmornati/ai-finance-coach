@@ -248,6 +248,8 @@ export function TxTable({ items, onOpen, personName }: { items: TxItem[]; onOpen
                   <span className="block truncate text-sm font-medium">{t.entity}</span>
                   <span className="block truncate text-xs text-muted sm:hidden">{catLabel(t.category)} · {t.account_label}</span>
                   <span className="hidden truncate text-xs text-faint sm:block">{t.description}</span>
+                  {t.pending ? <Badge tone="warn" className="mt-0.5">{tr("row.pending")}</Badge>
+                    : t.booked_date && t.booked_date !== t.date && <span className="block truncate text-xs text-faint">{tr("row.debitedOn", { date: fmtDate(t.booked_date, "dayMonth") })}</span>}
                 </span>
                 <span className="num col-start-2 row-start-1 text-right text-sm font-semibold sm:col-start-4"><Money v={t.amount} colored signed /></span>
                 <span className="hidden min-w-0 sm:block">

@@ -149,7 +149,7 @@ def syncs_today(con, uid, now: datetime | None = None) -> int:
                        (uid, start, end)).fetchone()[0]
 
 
-def sync_account(con, client, uid: str, full: bool, force: bool, daily_limit: int = 4, out=print) -> dict:
+def sync_account(con, client, uid: str, full: bool, force: bool, daily_limit: int = 4, out=print, memory_dir=None) -> dict:
     """Sync one account (`uid` = stable account id). Returns a result dict (status: ok | skipped | failed)."""
     if not force and syncs_today(con, uid) >= daily_limit:
         out(f"  skip {uid}: already {daily_limit} syncs today (use --force)")
@@ -249,6 +249,9 @@ def sync_account(con, client, uid: str, full: bool, force: bool, daily_limit: in
             params["continuation_key"] = ck  # keep original query params
 
         new = count() - before
+        from coach.ingest.pending import pending_keys, settle_pending, store_pending   # pending imports this module
+        store_pending(con, uid, pending, ts)
+        settle_pending(con, uid, pending_keys(uid, pending), memory_dir, date_from=params.get("date_from"))
         con.execute("DELETE FROM pending_transactions WHERE account_uid=?", (uid,))
         for tx in pending:
             amount, cur = _amount(tx)
@@ -329,7 +332,7 @@ def sync_all(con, client, account: str | None = None, full: bool = False, force:
             results.append({"uid": uid, "bank": bank, "status": "failed", "note": note, "note_msg": msg, "consent": c.status})
             continue
         try:
-            res = sync_account(con, client, uid, full, force, daily_limit, out)
+            res = sync_account(con, client, uid, full, force, daily_limit, out, memory_dir)
         except Exception as e:  # isolate: unexpected error in one bank must not abort the other banks
             if con.in_transaction:
                 con.rollback()

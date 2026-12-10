@@ -41,7 +41,7 @@ settings. This repository's `.claude/settings.json` is not touched by the coach.
 | `calendar` | upcoming payments, instalments, contracts, consents |
 | `goals`, `year_review` | savings goals; the year looked back on |
 | `transactions_search` | REDACTED search: date, signed amount, category, account / owner pseudonyms, generalised merchant, hashed `ref`; filtered totals computed for you; `limit` <= 50 + `cursor` |
-| `explain_transaction(tx_ref)` | the redacted decision chain (override, rules, labels, annotations) |
+| `explain_transaction(tx_ref)` | the redacted decision chain (override, rules, labels, annotations); `date` = purchase date, plus `purchase_date` and `booked_date` |
 | `memory_context`, `open_questions` | the household memory and the open questions, redacted, coarse by default |
 | `memory_propose(file, ops, reason)` | creates a sealed PROPOSAL (source `coach-llm`), returns its id and the accept command for the user |
 | `add_insight(kind, title, body, findings, evidence)` | stores a traceable finding (see Insights) |

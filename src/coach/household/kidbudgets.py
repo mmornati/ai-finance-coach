@@ -55,7 +55,9 @@ def status(ds: Dataset, member: Optional[str] = None) -> list[dict]:
         if member and b.member != member:
             continue
         lo, hi = period_bounds(b.period, ds.today)
-        spent = -sum(t.amount_c for t in ds.txs if t.person == b.member and lo <= t.date <= min(hi, ds.today) and _counts(t, b))
+        # by purchase date (a deferred-debit card line counts when it was bought), card purchases not yet debited included
+        spent = -sum(t.amount_c for t in [*ds.txs, *ds.pending] if t.person == b.member
+                     and lo <= t.purchase_date <= min(hi, ds.today) and _counts(t, b))
         limit_c = round(b.limit * 100)
         spent = max(spent, 0)                                           # refunds can bring a period below zero: nothing spent
         ratio = spent / limit_c if limit_c else 0.0

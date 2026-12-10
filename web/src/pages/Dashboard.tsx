@@ -69,30 +69,62 @@ function BalanceCard() {
   );
 }
 
-function ThisMonth() {
+export function ThisMonth() {
   const q = useMonthCategories();
   const { t } = useTranslation("dashboard");
   return (
     <Card title={t("month.title")}>
       <Async q={q} skeleton={<Skeleton className="h-36 w-full" />}>
         {(d) => {
-          const spent = parseMoney(d.total_spent) ?? 0;
+          const run = parseMoney(d.run_so_far ?? d.total_spent) ?? 0;
+          const usual = parseMoney(d.usual_to_date ?? null);
           const avg = parseMoney(d.household_monthly_avg);
-          const now = new Date();
-          const frac = now.getDate() / new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+          const total = parseMoney(d.total_spent) ?? 0;
+          const gap = usual !== null ? run - usual : null;
+          const day = d.day ?? null; // only the current month has a "day N" and deferred cards to show
           return (
             <>
-              <Stat big label={fmtMonth(d.month, "long")} value={<Money v={d.total_spent} />} />
+              <p className="text-xs text-muted">{day !== null ? t("month.context", { month: fmtMonth(d.month, "long"), day }) : fmtMonth(d.month, "long")}</p>
+              <div className="mt-1 grid grid-cols-2 gap-3">
+                <Stat big label={t("month.spent")} value={<Money v={d.run_so_far ?? d.total_spent} />} />
+                {day !== null && <Stat label={t("month.usualAtDay", { day })} value={usual !== null ? <Money v={d.usual_to_date ?? null} /> : "–"} />}
+              </div>
+              {gap !== null && (
+                <p className={cn("mt-2 text-sm font-medium", gap > 0 ? "text-neg" : gap < 0 ? "text-pos" : "text-muted")}>
+                  {gap === 0 ? t("month.gapSame") : t(gap > 0 ? "month.gapMore" : "month.gapLess", { amount: fmtMoney(String(Math.abs(gap)), { round: true }) })}
+                </p>
+              )}
               {avg !== null && avg > 0 ? (
                 <div className="mt-3">
-                  <ProgressBar label={t("month.progress")} value={spent} max={Math.max(avg, spent)} marker={(Math.min(frac, 1) * Math.min(avg, Math.max(avg, spent)) / Math.max(avg, spent)) * 100} tone={spent > avg ? "neg" : "info"} />
-                  <p className="mt-2 text-[13px] text-muted">
-                    <Trans t={t} i18nKey="month.usual" count={d.household_avg_months} components={{ amount: <Money v={d.household_monthly_avg} className="font-medium text-text" /> }} />
+                  <ProgressBar label={t("month.progress")} value={run} max={Math.max(avg, run)} marker={day !== null ? ((usual ?? 0) / Math.max(avg, run)) * 100 : undefined} tone={gap !== null && gap > 0 ? "neg" : "info"} />
+                  <p className="mt-1 text-xs text-faint">
+                    {t(day !== null ? "month.barNote" : "month.barNotePast", { amount: fmtMoney(d.household_monthly_avg!, { round: true }) })}
+                    {total > run && ` ${t("month.barOneOffs", { amount: fmtMoney(String(total - run), { round: true }) })}`}
                   </p>
                 </div>
               ) : (
                 <p className="mt-3 text-[13px] text-muted">{t("month.noAverage")}</p>
               )}
+              {day !== null && (d.deferred ?? []).map((x) => (
+                <div key={x.account} className="mt-4 rounded-md border border-border bg-surface-2 p-3 text-sm">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="font-medium">{t("deferred.title")}</span>
+                    <span className="min-w-0 truncate text-xs text-muted">{x.account}</span>
+                  </div>
+                  <p className="mt-1">
+                    <Trans t={t} i18nKey={x.next_debit ? "deferred.line" : "deferred.lineNext"}
+                      values={{ from: fmtDate(x.from, "dayMonth"), to: fmtDate(x.to, "dayMonth"), date: x.next_debit ? fmtDate(x.next_debit, "dayMonth") : "" }}
+                      components={{ amount: <Money v={x.pending_total} className="font-semibold" />, b: <b /> }} />
+                  </p>
+                  {x.balance !== null && (
+                    <div className="mt-2 grid grid-cols-2 gap-3">
+                      <Stat label={t("deferred.balance")} value={<Money v={x.balance} />} />
+                      <Stat label={t("deferred.left")} value={<Money v={x.left_after} colored />} />
+                    </div>
+                  )}
+                  <p className="mt-2 text-xs text-faint">{t("deferred.note")}</p>
+                </div>
+              ))}
             </>
           );
         }}

@@ -54,6 +54,8 @@
   "row": {
     "transfer": "bonifico",
     "attributedTo": "Attribuita a",
-    "split": "suddivisa"
+    "split": "suddivisa",
+    "pending": "da addebitare",
+    "debitedOn": "addebitato il {{date}}"
   }
 }

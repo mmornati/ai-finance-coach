@@ -16,6 +16,7 @@ Rules applied here, once, for everybody
 from __future__ import annotations
 
 import datetime as dt
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any, Optional
@@ -53,6 +54,26 @@ class AccountInfo:
     currency: Optional[str] = None
 
 
+_FACT = re.compile(r"\bFACT (\d{2})(\d{2})(\d{2})\b")
+_FACT_MAX_DAYS = 45                      # a monthly statement, plus slack: an older 'date' is something else
+PENDING_TAG = "pending"
+_CLOSED_CARD_DAYS = 45                   # no batch for this long before a month starts: the card has stopped
+_BATCH_MIN_LAG_DAYS = 10                 # a booked line this many days after its purchase date is a card statement batch
+
+
+def fact_date(desc: str, booking: dt.date) -> Optional[dt.date]:
+    """The purchase date written as 'FACT ddmmyy' in a description, or None when absent, invalid, or not 0-45 days
+    before the booking date."""
+    m = _FACT.search(desc)
+    if not m:
+        return None
+    try:
+        p = dt.date(2000 + int(m.group(3)), int(m.group(2)), int(m.group(1)))
+    except ValueError:
+        return None
+    return p if 0 <= (booking - p).days <= _FACT_MAX_DAYS else None
+
+
 @dataclass(frozen=True)
 class Tx:
     key: str
@@ -76,6 +97,21 @@ class Tx:
     @property
     def month(self) -> str:
         return month_key(self.date)
+
+    @property
+    def purchase_date(self) -> dt.date:
+        """The day the card was used: a deferred-debit card books every purchase of a month on the debit day and puts the
+        purchase date in the description ('FACT ddmmyy'); any other payment is its booking date."""
+        return fact_date(self.desc, self.date) or self.date
+
+    @property
+    def spend_month(self) -> str:
+        """The month the money was spent (purchase date), as opposed to ``month`` (booking date)."""
+        return month_key(self.purchase_date)
+
+    @property
+    def is_pending(self) -> bool:
+        return PENDING_TAG in self.tags
 
     @property
     def is_saved(self) -> bool:
@@ -142,6 +178,23 @@ def load_memory(memory_dir) -> MemorySnapshot:
     return snap
 
 
+def merge_split_parts(txs: list) -> list:
+    """One Tx per bank transaction: split parts merged back (whole amount, category of the largest part)."""
+    w, seen = [], {}
+    for t in txs:
+        if t.split_index is None:
+            w.append(t)
+            continue
+        seen.setdefault(t.key, []).append(t)
+    for key, parts in seen.items():
+        big = max(parts, key=lambda p: (abs(p.amount_c), -(p.split_index or 0)))
+        w.append(Tx(key, big.date, parts[0].split_of_c if parts[0].split_of_c is not None
+                    else sum(p.amount_c for p in parts), big.category, "split", big.tags, big.event,
+                    big.entity, big.merchant, big.mkey, big.account, big.type, big.desc, None, None, big.person, big.asset))
+    w.sort(key=lambda t: (t.date, t.key))
+    return w
+
+
 @dataclass
 class Dataset:
     today: dt.date
@@ -159,8 +212,45 @@ class Dataset:
     last_sync: dict = field(default_factory=dict)        # uid -> date of the last successful sync (kept for the person views)
     stats: dict = field(default_factory=dict)            # uid -> (first, last, n) booked transactions (same)
     member: Optional[str] = None                          # set on a person view (see member_view)
+    dismissed_series: frozenset = frozenset()             # series ids the user dismissed as not recurring
     owned: Optional[frozenset] = None                     # on a person view: the uids of the accounts that person OWNS (the only ones with a balance of theirs)
+    pending: list = field(default_factory=list)          # [Tx] card purchases not yet booked (deferred accounts only)
     _cache: dict = field(default_factory=dict, repr=False)
+
+    # -- deferred-debit cards
+    def _batch_lines(self) -> dict:
+        """uid -> booked lines whose booking date is more than 10 days after their purchase date."""
+        got = self._cache.get("batch_lines")
+        if got is None:
+            got = {}
+            for t in self.txs:
+                if (t.date - t.purchase_date).days > _BATCH_MIN_LAG_DAYS:
+                    got.setdefault(t.account, []).append(t)
+            self._cache["batch_lines"] = got
+        return got
+
+    def deferred_accounts(self) -> dict:
+        """uid -> most common batch day of the month, for accounts with at least one past batch day."""
+        got = self._cache.get("deferred_accounts")
+        if got is None:
+            got = {}
+            for uid, lines in self._batch_lines().items():
+                days: dict[int, int] = {}
+                for t in lines:
+                    days[t.date.day] = days.get(t.date.day, 0) + 1
+                got[uid] = min(days, key=lambda k: (-days[k], k))
+            self._cache["deferred_accounts"] = got
+        return got
+
+    def spend_ready(self, month: str) -> bool:
+        """True when every deferred account has a booked batch line in the month after `month` (or none is deferred).
+        A deferred account whose last batch is more than 45 days before that next month starts is a stopped card: it
+        is ignored, so it does not hold every later month back."""
+        nxt = add_months_key(month, 1)
+        start = dt.date.fromisoformat(nxt + "-01")
+        lines = self._batch_lines()
+        return all(any(t.month == nxt for t in lines[uid]) for uid in self.deferred_accounts()
+                   if (start - max(t.date for t in lines[uid])).days <= _CLOSED_CARD_DAYS)
 
     # -- scope helpers
     def accounts_in(self, scope: Optional[Scope] = None) -> list:
@@ -185,11 +275,12 @@ class Dataset:
             return got
         import dataclasses as dc
         txs = [t for t in self.txs if t.person == member]
+        pending = [t for t in self.pending if t.person == member]
         people = self.memory.people
         owned = {u for u, a in self.accounts.items() if people is not None and people.resolve(a.owner) == member}
         keep = owned | {t.account for t in txs}
         accounts = {u: a for u, a in self.accounts.items() if u in keep}
-        view = dc.replace(self, accounts=accounts, txs=txs, coverage=self.coverage.subset(accounts), member=member,
+        view = dc.replace(self, accounts=accounts, txs=txs, pending=pending, coverage=self.coverage.subset(accounts), member=member,
                           balances={u: b for u, b in self.balances.items() if u in owned}, owned=frozenset(owned), _cache={})
         self._cache[key] = view
         return view
@@ -218,19 +309,15 @@ class Dataset:
         """One Tx per bank transaction: split parts merged back (whole amount, category of the largest part)."""
         w = self._cache.get("whole")
         if w is None:
-            w, seen = [], {}
-            for t in self.txs:
-                if t.split_index is None:
-                    w.append(t)
-                    continue
-                seen.setdefault(t.key, []).append(t)
-            for key, parts in seen.items():
-                big = max(parts, key=lambda p: (abs(p.amount_c), -(p.split_index or 0)))
-                w.append(Tx(key, big.date, parts[0].split_of_c if parts[0].split_of_c is not None
-                            else sum(p.amount_c for p in parts), big.category, "split", big.tags, big.event,
-                            big.entity, big.merchant, big.mkey, big.account, big.type, big.desc, None, None, big.person, big.asset))
-            w.sort(key=lambda t: (t.date, t.key))
-            self._cache["whole"] = w
+            w = self._cache["whole"] = merge_split_parts(self.txs)
+        return w
+
+    @property
+    def pending_whole(self) -> list:
+        """:attr:`whole` for the card purchases not debited yet (:attr:`pending`)."""
+        w = self._cache.get("pending_whole")
+        if w is None:
+            w = self._cache["pending_whole"] = merge_split_parts(self.pending)
         return w
 
     def carriers_split(self, category: str, scope: Optional[Scope] = None) -> tuple[list, list]:
@@ -365,6 +452,56 @@ def load_dataset(con, memory_dir=None, *, today: Optional[dt.date] = None, setti
         decisions = decisions_mod.load(con, states=("confirmed",))
     except Exception:                                      # noqa: BLE001 - table absent (migration pending): no decisions
         decisions = []
-    return Dataset(today, settings, accounts, txs, CoverageModel(accounts, stats, last_sync, today),
-                   memory, load_balances(con, accounts, today), meta,
-                   consents, sorted(foreign), stored, decisions, last_sync, stats)
+    try:
+        dismissed = frozenset(r[0] for r in con.execute("SELECT id FROM recurring_dismissals"))
+    except Exception:                                      # noqa: BLE001 - table absent (migration pending): none
+        dismissed = frozenset()
+    ds = Dataset(today, settings, accounts, txs, CoverageModel(accounts, stats, last_sync, today),
+                 memory, load_balances(con, accounts, today), meta,
+                 consents, sorted(foreign), stored, decisions, last_sync, stats, dismissed_series=dismissed)
+    currencies = {k: c for k, c in con.execute("SELECT tx_key, currency FROM pending_card_purchases")}
+    ds.pending = _load_pending(con, ds, attributor, memory_dir, rules, annotations, currencies, ds.foreign)
+    return ds
+
+
+def _load_pending(con, ds: Dataset, attributor, memory_dir, rules, annotations, currencies, foreign: list) -> list:
+    """Card purchases not debited yet, as ``Tx`` dated on the purchase day: deferred-debit accounts only, and never one
+    whose booked twin (same account and amount, purchase date within a day) is already in ``ds.txs``: the sync only
+    settles a pending row once the bank stops listing it, so both can coexist for one sync."""
+    deferred = ds.deferred_accounts()
+    if not deferred:
+        return []
+    from coach.classify.pending import categorised_pending
+    booked_days: dict[tuple, list] = {}
+    for t in ds.txs:
+        if t.split_index in (None, 0):                          # one entry per bank line, whatever its split parts
+            booked_days.setdefault((t.account, t.split_of_c if t.split_index is not None else t.amount_c), []).append(t.purchase_date)
+    verdict: dict[str, bool] = {}                               # pending key -> is it the twin of a booked line
+    out = []
+    for t in categorised_pending(con, rules=rules, annotations=annotations, memory_dir=memory_dir, booked=ds.txs):
+        if t["account"] not in deferred or not t["date"] or d(t["date"]) > ds.today:
+            continue
+        if currencies.get(t["tx_key"]) not in (None, "", "EUR"):          # as for booked lines: no conversion, left out
+            if t["tx_key"] not in foreign:
+                foreign.append(t["tx_key"])
+            continue
+        day = d(t["date"])
+        split = t.get("split_index")
+        whole_c = to_cents(t["split_of"]) if split is not None else to_cents(t["amount"])
+        if t["tx_key"] not in verdict:
+            # one-to-one, oldest first (as settle_pending): a booked line removes ONE pending row, so two identical
+            # purchases with only one booked still count once
+            free = booked_days.get((t["account"], whole_c), [])
+            hit = next((b for b in free if abs((day - b).days) <= 1), None)
+            if hit is not None:
+                free.remove(hit)
+            verdict[t["tx_key"]] = hit is not None
+        if verdict[t["tx_key"]]:
+            continue
+        out.append(Tx(t["tx_key"], day, to_cents(t["amount"]), t["category"], t["source"], frozenset(t["tags"]), t["event"],
+                      t["entity"] or t["merchant"] or t["key"] or t["tx_key"], t["merchant"], t["key"] or "", t["account"],
+                      t["type"], t["desc"] or "", split, whole_c if split is not None else None,
+                      attributor.attribute(t["tx_key"], t["account"], t["desc"] or "", t["key"] or "", t["amount"]).person, t.get("asset")))
+    out.sort(key=lambda t: (t.date, t.key, t.split_index or 0))
+    foreign.sort()
+    return out

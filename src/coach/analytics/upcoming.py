@@ -97,6 +97,8 @@ def calendar_items(ds: Dataset, days: Optional[int] = None, recurring: Optional[
             note, note_msg = note["text"], note
         items.append(CalendarItem(date, (date - today).days, source, kind, title, amount, ref, certainty, account, note, title_msg, note_msg))
 
+    from coach.subs.decisions import stopped_series
+    stopped = stopped_series(ds.decisions, rec, today)
     linked = set()
     for x in rec.series:
         if x.status != "active":
@@ -105,6 +107,8 @@ def calendar_items(ds: Dataset, days: Optional[int] = None, recurring: Optional[
         if x.kind == "transfer" and not include_transfers:
             continue
         for dd, overdue in occurrences(x, today, end):
+            if x.id in stopped and dd > stopped[x.id]:
+                continue                                  # cancelled by the user: nothing more is expected
             if x.kind == "transfer":              # between own accounts: no payer / payee name, no account label (ICS-safe)
                 title = (server_msg("calendar.transferIn", "Transfer between own accounts in") if x.direction == "in" else
                          server_msg("calendar.transferOut", "Transfer between own accounts out"))

@@ -17,7 +17,9 @@ const taxonomy = { groups: [{ id: "shopping", categories: [{ id: "shopping.marke
 
 let calls: { url: string; init?: RequestInit }[];
 let preview: Record<string, unknown>;
+let detailBody: unknown;
 beforeEach(() => {
+  detailBody = detail;
   resetCsrfForTests();
   calls = [];
   preview = { dry_run: true, scope: "merchant", category: "pets.pets", changed: true, diff: "", warnings: [], affected: { count: 3, already: 0, matched: 3, total: "-60.00", from_categories: [{ category: "shopping.marketplace", n: 3 }], blocked: [] } };
@@ -25,7 +27,7 @@ beforeEach(() => {
     calls.push({ url, init });
     let body: unknown = {};
     if (url.endsWith("/session")) body = { csrf_token: "tok" };
-    else if (url.startsWith("/api/v1/transactions/detail")) body = detail;
+    else if (url.startsWith("/api/v1/transactions/detail")) body = detailBody;
     else if (url.startsWith("/api/v1/meta/taxonomy")) body = taxonomy;
     else if (url.startsWith("/api/v1/meta/filters")) body = { accounts: [], owners: [], members: [], purposes: [], tags: [], sources: [], events: [], groups: [], today: "" };
     else if (url.startsWith("/api/v1/transactions/category")) body = url.includes("dry_run=true") ? preview : { ...preview, dry_run: false };
@@ -137,5 +139,17 @@ describe("whose transaction (E14-3)", () => {
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/v1/transactions/person") && !c.url.includes("clear") && String(c.init?.body).includes('"member":"mia"'))).toBe(true));
     await userEvent.click(screen.getByRole("button", { name: "Undo my reassignment" }));
     await waitFor(() => expect(calls.some((c) => c.url.startsWith("/api/v1/transactions/person/clear"))).toBe(true));
+  });
+});
+
+describe("category fix on a card purchase the bank has not debited yet", () => {
+  it("enables Apply and writes with the same key", async () => {
+    detailBody = { ...detail, item: { ...detail.item, pending: true, booked_date: null, purchase_date: "2026-10-03" } };
+    const onClose = await open();
+    const apply = screen.getByRole("button", { name: "Apply" });
+    await waitFor(() => expect(apply).toBeEnabled());
+    await userEvent.click(apply);
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(JSON.parse(writes()[0].init!.body as string)).toMatchObject({ tx_key: "a:ref:1", category: "pets.pets" });
   });
 });

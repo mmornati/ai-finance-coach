@@ -20,10 +20,16 @@
   "month": {
     "title": "Questo mese finora",
     "progress": "Speso rispetto a un mese tipico",
-    "usual_one": "Un mese tipico vale <amount/> (media di {{count}} mese coperto per intero, spese una tantum escluse). Il segno indica a che punto del mese siamo.",
-    "usual_many": "Un mese tipico vale <amount/> (media di {{count}} mesi coperti per intero, spese una tantum escluse). Il segno indica a che punto del mese siamo.",
-    "usual_other": "Un mese tipico vale <amount/> (media di {{count}} mesi coperti per intero, spese una tantum escluse). Il segno indica a che punto del mese siamo.",
-    "noAverage": "Nessun mese è ancora coperto per intero da tutti i conti, quindi non c'è una media affidabile con cui confrontare."
+    "noAverage": "Nessun mese è ancora coperto per intero da tutti i conti, quindi non c'è una media affidabile con cui confrontare.",
+    "context": "{{month}} · al giorno {{day}} · per data di acquisto",
+    "spent": "Speso",
+    "usualAtDay": "Abituale al giorno {{day}}",
+    "gapMore": "{{amount}} in più rispetto a un mese abituale alla stessa data",
+    "gapLess": "{{amount}} in meno rispetto a un mese abituale alla stessa data",
+    "barNote": "Un mese abituale: {{amount}}; il segno indica un mese abituale alla stessa data. Spese una tantum escluse.",
+    "barOneOffs": "Spese una tantum escluse: {{amount}} questo mese.",
+    "gapSame": "Come un mese abituale alla stessa data",
+    "barNotePast": "Un mese abituale: {{amount}}. Spese una tantum escluse."
   },
   "savings": {
     "title": "Tasso di risparmio",
@@ -127,5 +133,13 @@
     "daysLeft": "{{days}} g rimanenti",
     "manual": "manuale",
     "memory": "Memoria: {{errors}} errore/i, {{warnings}} avviso/i"
+  },
+  "deferred": {
+    "title": "Carte ad addebito differito",
+    "line": "<amount/> di acquisti ({{from}} → {{to}}) saranno addebitati il <b>{{date}}</b>.",
+    "lineNext": "<amount/> di acquisti ({{from}} → {{to}}) saranno addebitati al prossimo estratto conto.",
+    "balance": "Saldo oggi",
+    "left": "Disponibile dopo l'addebito",
+    "note": "Gli acquisti degli ultimi 1–2 giorni potrebbero mancare: la banca li invia solo dopo averli elaborati."
   }
 }

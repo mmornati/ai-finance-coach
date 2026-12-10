@@ -27,7 +27,9 @@
     "lumpy": "irrégulière",
     "lumpyTitle": "Saisonnière : il faut 12 mois couverts",
     "months": "{{n}} mois",
-    "noFairAverage": "pas de moyenne fiable"
+    "noFairAverage": "pas de moyenne fiable",
+    "usualAtDay": "d'habitude {{amount}} au {{day}}",
+    "pending": "{{amount}} pas encore débités"
   },
   "detail": {
     "back": "Catégories",

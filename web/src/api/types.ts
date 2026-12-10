@@ -54,7 +54,10 @@ export interface MonthCategories {
   month: string; partial: boolean; as_of: string; total_spent: Money; household_monthly_avg: Money | null; household_avg_months: number;
   categories: { category: string; group: string; spent: Money; one_off: Money; n_tx: number; monthly_avg: Money | null; avg_months: number; low_confidence: boolean }[];
   groups: { group: string; spent: Money }[]; coverage: Coverage;
+  /** Run-rate spending so far (one-offs left out), the usual amount at the same day, and the deferred cards (current month only). */
+  run_so_far: Money; usual_to_date: Money | null; day: number | null; deferred: DeferredCard[];
 }
+export interface DeferredCard { account: string; pending_total: Money; n: number; from: string; to: string; next_debit: string | null; balance: Money | null; left_after: Money | null; balance_date: string | null }
 
 export interface ForecastPoint { date: string; balance: Money; low: Money; high: Money }
 export interface ForecastEvent { date: string; account: string | null; account_label: string; label: string; amount: Money; low: Money; high: Money; source: string; ref: string; certainty: string; overdue: boolean }
@@ -82,6 +85,8 @@ export interface TxItem {
   tx_key: string; date: string; amount: Money; category: string; source: string; tags: string[]; event: string | null; entity: string;
   merchant: string | null; description: string; account: string; account_label: string; owner: string | null; purpose: string | null;
   type: string | null; split: boolean; overridden: boolean; transfer_linked: boolean; person?: string | null;
+  /** `date` is the purchase date; a card purchase the bank has not debited yet has `pending` and no `booked_date`. */
+  purchase_date?: string; booked_date?: string | null; pending?: boolean;
 }
 export interface TxList { items: TxItem[]; totals: { count: number; sum: Money; income: Money; outflow: Money }; limit: number; offset: number; total: number; next_offset: number | null }
 /** One step of the decision chain: `step` / `detail` in English, `step_code` (labels.explainStep) and `detail_msg` for the web (i18n step 4d). */
@@ -106,9 +111,9 @@ export interface CategoryChangePreview {
 }
 export interface EditResult { dry_run: boolean; changed: boolean; diff: string; change_id: string | null; warnings: string[]; warnings_msg?: (ServerMsg | null)[]; id?: string; file?: string; affected?: CategoryChangePreview["affected"] }
 
-export interface CategoryRow { category: string; group: string; monthly_avg: Money | null; monthly_avg_with_one_offs: Money | null; n_months: number; low_confidence: boolean; lumpy: boolean; this_month: Money; last_month: Money; accounts: string[] }
+export interface CategoryRow { category: string; group: string; monthly_avg: Money | null; monthly_avg_with_one_offs: Money | null; n_months: number; low_confidence: boolean; lumpy: boolean; this_month: Money; last_month: Money; accounts: string[]; usual_to_date: Money | null; pending: Money }
 export interface GroupRow { group: string; monthly_avg: Money | null; n_months: number; low_confidence: boolean; this_month: Money; last_month: Money }
-export interface CategoryOverview { as_of: string; categories: CategoryRow[]; groups: GroupRow[]; unavailable: { category: string; reason: string }[]; household_monthly_avg: Money | null; household_months: string[]; coverage: Coverage }
+export interface CategoryOverview { day: number; as_of: string; categories: CategoryRow[]; groups: GroupRow[]; unavailable: { category: string; reason: string }[]; household_monthly_avg: Money | null; household_months: string[]; coverage: Coverage }
 export interface CategoryDetail {
   id: string; is_group: boolean; kind: "spending" | "income" | "transfer"; description: string | null; leaves: { id: string; description: string }[]; group: string; as_of: string;
   series: { month: string; total: Money; run_rate: Money; one_off: Money; n_tx: number; covered: boolean; partial: boolean }[];

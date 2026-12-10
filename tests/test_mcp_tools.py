@@ -137,7 +137,8 @@ def test_search_is_redacted_paginated_capped_and_totals_are_computed(session):
     assert len(p["transactions"]) == 10 and p["count"] > 100 and p["next_cursor"] == 10
     for t in p["transactions"]:
         assert re.fullmatch(r"h_[0-9a-f]{10}", t["ref"]) and t["account"].startswith("account-")
-        assert set(t) == {"ref", "date", "amount", "category", "account", "owner", "merchant", "type", "tags", "event"}
+        assert set(t) == {"ref", "date", "purchase_date", "booked_date", "amount", "category", "account", "owner", "merchant",
+                          "type", "tags", "event"}
     p2 = payload(session.call("transactions_search", {"limit": 10, "cursor": 10}))
     assert not {t["ref"] for t in p["transactions"]} & {t["ref"] for t in p2["transactions"]}
     sal = payload(session.call("transactions_search", {"category": "income.salary"}))

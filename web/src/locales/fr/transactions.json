@@ -54,6 +54,8 @@
   "row": {
     "transfer": "virement",
     "attributedTo": "Attribuée à",
-    "split": "ventilée"
+    "split": "ventilée",
+    "pending": "à débiter",
+    "debitedOn": "débité le {{date}}"
   }
 }

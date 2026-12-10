@@ -301,3 +301,44 @@ def test_yearly_series_on_a_leap_day_moves_to_the_28th():
            tx("2024-02-29", -100.0, "insurance.other", entity="LEAPCO")]
     (s,) = series_of(txs, today=D("2024-06-01"))
     assert s.cadence == "yearly" and s.next_expected == D("2025-02-28")
+
+
+# ---------------------------------------------------------------- false positives: refuted pairs, user dismissals
+
+def test_a_two_payment_series_is_dropped_once_its_third_payment_is_missed():
+    q = [tx("2026-01-10", -30.0, "charity.donations", entity="ASSOC"), tx("2026-04-10", -30.0, "charity.donations", entity="ASSOC")]
+    (s,) = series_of(q, today=D("2026-07-15"))                  # next expected 2026-07-10: still within the quarterly tolerance
+    assert s.cadence == "quarterly" and s.n_occurrences == 2
+    assert series_of(q, today=D("2026-07-25")) == []            # 106 days after the last one, past the 101-day maximum gap: refuted
+    y = [tx("2024-03-10", -240.0, "insurance.other"), tx("2025-03-12", -240.0, "insurance.other")]
+    assert series_of(y, today=D("2026-03-20"))[0].cadence == "yearly"
+    assert series_of(y, today=D("2026-04-01")) == []            # 385 days: past the 380-day maximum gap
+    three = q + [tx("2026-07-10", -30.0, "charity.donations", entity="ASSOC")]
+    assert series_of(three, today=D("2026-10-25"))[0].status == "active"   # 3+ payments keep the normal ended rule
+
+
+def test_a_dismissed_series_is_not_recurring(cfg):
+    txs = monthly("2026-04-05", 6, -24.0, "shopping.online", entity="SHOPCO") + monthly("2026-04-07", 6, -9.99, entity="REALSUB")
+    ids = {x.entity: x.id for x in series_of(txs)}
+    con = connect(cfg, insecure=True, create=True)
+    recurring.dismiss_series(con, ids["SHOPCO"], note="one-off orders", now_iso="2026-10-04T10:00:00+00:00")
+    assert recurring.dismissed_series(con) == frozenset({ids["SHOPCO"]})
+    ds = make_ds(txs)
+    ds.dismissed_series = recurring.dismissed_series(con)
+    assert [x.entity for x in recurring.detect_recurring(ds).series] == ["REALSUB"]
+    recurring.undismiss_series(con, ids["SHOPCO"])
+    assert recurring.dismissed_series(con) == frozenset()
+
+
+def test_deferred_debit_card_purchases_use_the_purchase_date_for_the_rhythm():
+    # a deferred-debit card books every purchase of a month on the debit day (the 4th); the purchase date is in the description
+    # ('FACT ddmmyy'). Irregular shopping (21 to 46 days apart) must not look monthly just because every debit is on the 4th.
+    shop = [("2026-04-04", "120326"), ("2026-05-04", "280326"), ("2026-07-04", "020626"), ("2026-08-04", "230626"),
+            ("2026-09-04", "100826"), ("2026-10-04", "250826")]
+    txs = [tx(b, -76.0, "housing.maintenance_diy", entity="GARDENCO", desc=f"CB GARDENCO FACT {p}") for b, p in shop]
+    assert series_of(txs) == []
+    # a real subscription on the same card (bought on the 12th, debited on the 4th of the next month) stays monthly, and is
+    # projected on the DEBIT day, when the money leaves the account
+    sub = [tx(add_months(D("2026-05-04"), i), -9.99, entity="STREAMCO", desc=f"CB STREAMCO FACT 12{(i + 4):02d}26") for i in range(5)]
+    (s,) = series_of(sub)
+    assert s.cadence == "monthly" and s.next_expected == D("2026-10-05")       # 4 October 2026 is a Sunday: booked on Monday the 5th

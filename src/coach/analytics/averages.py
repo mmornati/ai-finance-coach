@@ -8,6 +8,8 @@ EVERY account that ever carries the category, divided by the number of those mon
   (an investment in an asset: shown separately, in ``excluded`` with their tags); the "with one-offs" figure keeps them.
 * Spending is positive here; a refund / reimbursement in the category lowers it.
 * ``saved``-tagged items (savings / investment) are never spending.
+* Months are SPENDING months (``Tx.spend_month``, the purchase date of a deferred-debit card line), and a month counts
+  only once its purchases are all known (``Dataset.spend_ready``: the next card batch is booked).
 """
 from __future__ import annotations
 
@@ -83,16 +85,33 @@ def is_lumpy(cat: str, names: tuple) -> bool:
     return any(cat == n or (n.endswith(".") and cat.startswith(n)) for n in names)
 
 
-def spending_txs(ds: Dataset, scope: Optional[Scope] = None) -> list[Tx]:
+def spending_txs(ds: Dataset, scope: Optional[Scope] = None, with_pending: bool = False) -> list[Tx]:
     """Spending categories, plus ``income.refund``: a refund that cannot be tied to a category is negative spending
-    (the one rule everywhere: cash flow, averages, budgets' unallocated refunds)."""
-    return [t for t in ds.txs_in(scope) if (is_spending(t.category) or t.category == "income.refund") and not t.is_saved]
+    (the one rule everywhere: cash flow, averages, budgets' unallocated refunds). `with_pending` adds the card purchases
+    the bank knows but has not debited yet (``Dataset.pending``): only the spending views ask for them."""
+    out = [t for t in ds.txs_in(scope) if (is_spending(t.category) or t.category == "income.refund") and not t.is_saved]
+    if with_pending:
+        out += [t for t in pending_in(ds, scope) if is_spending(t.category) and not t.is_saved]
+    return out
+
+
+def pending_in(ds: Dataset, scope: Optional[Scope] = None) -> list[Tx]:
+    """``Dataset.pending`` on the accounts of `scope`."""
+    if scope is None or scope.is_all:
+        return list(ds.pending)
+    ok = set(ds.uids_in(scope))
+    return [t for t in ds.pending if t.account in ok]
+
+
+def spend_months(ds: Dataset, months: list[str]) -> list[str]:
+    """The months of `months` whose purchases are all known (the next deferred card batch is booked)."""
+    return [m for m in months if ds.spend_ready(m)]
 
 
 def category_averages(ds: Dataset, scope: Optional[Scope] = None, window: Optional[int] = None) -> AveragesResult:
     s = ds.settings
     window = window or s.average_window_months
-    sp = spending_txs(ds, scope)
+    sp = spending_txs(ds, scope, with_pending=True)
     by_cat: dict[str, list[Tx]] = {}
     for t in sp:
         by_cat.setdefault(t.category, []).append(t)
@@ -101,14 +120,14 @@ def category_averages(ds: Dataset, scope: Optional[Scope] = None, window: Option
     for cat in sorted(by_cat):
         carriers, minor = ds.carriers_split(cat, scope)
         lumpy = is_lumpy(cat, s.lumpy_categories)
-        months = last_n(ds.coverage.common_months(carriers), max(window, s.lumpy_min_months) if lumpy else window)
+        months = last_n(spend_months(ds, ds.coverage.common_months(carriers)), max(window, s.lumpy_min_months) if lumpy else window)
         txs = by_cat[cat]
         if not months:
             unavailable.append({"category": cat, "reason": "no month fully covered by all accounts carrying it",
                                 "accounts": [ds.label(u) for u in carriers], "n_tx": len(txs)})
             continue
         ms = set(months)
-        in_m = [t for t in txs if t.month in ms]
+        in_m = [t for t in txs if t.spend_month in ms]
         run = -sum(t.amount_c for t in in_m if not t.is_one_off)
         allv = -sum(t.amount_c for t in in_m)
         n = len(months)
@@ -119,21 +138,21 @@ def category_averages(ds: Dataset, scope: Optional[Scope] = None, window: Option
     rows.sort(key=lambda r: (-r.monthly_avg_c, r.category))
     # household figure: months covered by every account that carries any spending
     carriers = sorted({t.account for t in sp})
-    hh_months = last_n(ds.coverage.common_months(carriers), window)
+    hh_months = last_n(spend_months(ds, ds.coverage.common_months(carriers)), window)
     hh_run = hh_all = None
     if hh_months:
         ms = set(hh_months)
-        in_m = [t for t in sp if t.month in ms]
+        in_m = [t for t in sp if t.spend_month in ms]
         hh_run = div_cents(-sum(t.amount_c for t in in_m if not t.is_one_off), len(hh_months))
         hh_all = div_cents(-sum(t.amount_c for t in in_m), len(hh_months))
     # alternative household estimate: every account over its OWN covered months, then summed
     by_acc, total_alt = [], 0
     for u in sorted({t.account for t in sp}):
-        ms_u = last_n(sorted(ds.coverage.covered(u)), window)
+        ms_u = last_n(spend_months(ds, sorted(ds.coverage.covered(u))), window)
         if not ms_u:
             continue
         mset = set(ms_u)
-        run_u = -sum(t.amount_c for t in sp if t.account == u and t.month in mset and not t.is_one_off)
+        run_u = -sum(t.amount_c for t in sp if t.account == u and t.spend_month in mset and not t.is_one_off)
         by_acc.append(AccountAverage(u, ds.label(u), div_cents(run_u, len(ms_u)), len(ms_u)))
         total_alt += by_acc[-1].monthly_avg_c
     mismatch = bool(hh_run is not None and by_acc and abs(total_alt - hh_run) > s.household_mismatch_pct * max(abs(hh_run), 1))
@@ -158,9 +177,9 @@ def _item(t: Tx) -> ExcludedItem:
 
 
 def monthly_matrix(txs: list[Tx]) -> dict[str, dict[str, int]]:
-    """category -> month -> spending in cents (positive = money out), ALL spending tx (one-offs included)."""
+    """category -> spending month -> spending in cents (positive = money out), ALL spending tx (one-offs included)."""
     out: dict[str, dict[str, int]] = {}
     for t in txs:
         row = out.setdefault(t.category, {})
-        row[t.month] = row.get(t.month, 0) - t.amount_c
+        row[t.spend_month] = row.get(t.spend_month, 0) - t.amount_c
     return out

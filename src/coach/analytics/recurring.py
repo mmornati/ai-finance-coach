@@ -4,7 +4,9 @@ Algorithm
     1. Take one row per bank transaction (splits merged), skip zero amounts and ``income.refund``.
     2. Group by (direction, key, account). The key is the SEPA creditor id (+ mandate) when the parser found one
        (``tx_parse_meta``), else the canonical merchant entity, else the normalised merchant key.
-    3. For a group, test the cadence on the whole group first. The median gap between consecutive bookings picks the
+    3. For a group, test the cadence on the whole group first, on the PURCHASE dates (`Tx.purchase_date`: a deferred-debit
+       card books every purchase of a month on the debit day, so the booking dates of any shop look monthly); the series
+       keeps the booking dates, so it is projected on the day the money leaves the account. The median gap between consecutive bookings picks the
        candidate cadence; the cadence is accepted when >= 60 % of the gaps are within its tolerance and >= 80 % are
        within it or are a 2x / 3x multiple of it (a skipped occurrence):
 
@@ -24,8 +26,10 @@ Algorithm
        `recurring_variable_categories`), then only the cadence matters.
     5. A group whose amounts do not fit (e.g. several subscriptions of one merchant) is split into amount clusters
        (greedy, +-tolerance) and each cluster is tested again as a fixed series.
-    6. Needs >= 3 occurrences (`recurring_min_occurrences`); a yearly cadence is accepted with 2, with an explicit
-       low confidence (<= 0.5).
+    6. Needs >= 3 occurrences (`recurring_min_occurrences`); a yearly or quarterly cadence (bills, insurance, charity...)
+       is accepted with 2, with an explicit low confidence (<= 0.5), until the third payment is missed (the last one is
+       older than the cadence's maximum gap): then the pair is dropped.
+    8. A series the user dismissed (`coach recurring dismiss`, table ``recurring_dismissals``) is not recurring: dropped.
     7. next_expected = last occurrence + one cadence step (calendar months, day clamped). A series is ``ended`` when the
        last occurrence is older than 1.5x the cadence (`recurring_ended_factor`); an active series whose next date is
        already past is ``overdue`` (the forecast puts it on the next day).
@@ -253,11 +257,15 @@ def norm_key(text: str) -> str:
     return " ".join(toks) or (text or "")
 
 
-def _group_key(ds: Dataset, t: Tx) -> str:
+def group_key(ds: Dataset, t: Tx) -> str:
+    """The key a payment is grouped by into a series: the SEPA creditor (and mandate), else the payee name without references."""
     meta = ds.parse_meta.get(t.key)
     if meta and meta[0]:
         return f"sepa:{meta[0]}" + (f"/{meta[1]}" if meta[1] else "")
     return norm_key(t.entity or t.mkey or t.key)
+
+
+_group_key = group_key
 
 
 def _kind(direction: str, category: str, tags: set) -> str:
@@ -426,9 +434,11 @@ def _detect_group(ds: Dataset, direction: str, key: str, account: str, txs: list
         return am if am and not (discretionary and am[0] != "fixed") else None
 
     def try_one(c: list[Tx], allow_variable: bool) -> Optional[RecurringSeries]:
-        cad = detect_cadence([t.date for t in c])
+        cad = detect_cadence(sorted(t.purchase_date for t in c))     # the rhythm of the purchases; dates stay booking dates
         if not cad or not accept(len(c), cad[0]):
             return None
+        if len(c) == 2 and (ds.today - c[-1].date).days > CADENCES[cad[0]][1][1]:
+            return None                                       # the third payment did not come: two payments were a coincidence
         am = amount_mode(c, cad[1], allow_variable)
         return _build(ds, direction, key, account, c, cad[0], am[0], cad[1], am[1], am[2]) if am else None
 
@@ -581,6 +591,8 @@ def detect_recurring(ds: Dataset, scope: Optional[Scope] = None, include_ended: 
     by_key = {t.key: t for t in ds.whole}
     series = _absorb_renamed(ds, _merge_successors(ds, series, by_key), by_key)
     carry_ids(ds, series)
+    if ds.dismissed_series:
+        series = [x for x in series if x.id not in ds.dismissed_series]
     if not include_ended:
         series = [x for x in series if x.status == "active"]
     series.sort(key=lambda x: (x.status != "active", -x.yearly_cost_c, x.id))
@@ -686,3 +698,22 @@ def stored_series(con, include_ended: bool = True, today: Optional[date] = None,
             out.append(d_)
     out.sort(key=lambda d_: d_["status"] != "active")
     return out
+
+
+def dismiss_series(con, series_id: str, note: Optional[str] = None, now_iso: Optional[str] = None) -> None:
+    """Remember that a detected series is NOT recurring (one-off purchases that happen to line up): it is dropped by every
+    detection, so it leaves the calendar, the forecast and the subscription lists."""
+    import datetime as _dt
+    con.execute("INSERT OR REPLACE INTO recurring_dismissals(id, dismissed_at, note) VALUES (?,?,?)",
+                (series_id, now_iso or _dt.datetime.now(_dt.timezone.utc).isoformat(timespec="seconds"), note))
+    con.commit()
+
+
+def undismiss_series(con, series_id: str) -> bool:
+    n = con.execute("DELETE FROM recurring_dismissals WHERE id = ?", (series_id,)).rowcount
+    con.commit()
+    return n > 0
+
+
+def dismissed_series(con) -> frozenset:
+    return frozenset(r[0] for r in con.execute("SELECT id FROM recurring_dismissals"))

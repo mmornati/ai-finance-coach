@@ -14,9 +14,18 @@ SOURCE_REASON = {"override": "a per-transaction override", "transfer_link": "a l
                  "type_rule": "a rule on the kind of operation (card, direct debit...)"}
 
 
-def decide(con, annotations: list, tx_keys: Iterable[str]) -> dict[str, dict]:
-    """tx_key -> the classifier's final row (category, source, tags, annotation id, amount...) for those transactions."""
-    return {r["tx_key"]: r for r in R.categorised(con, annotations=annotations, only_tx_keys=set(tx_keys), use_splits=False)}
+def decide(con, annotations: list, tx_keys: Iterable[str], memory_dir=None, booked=()) -> dict[str, dict]:
+    """tx_key -> the classifier's final row (category, source, tags, annotation id, amount...) for those transactions.
+    A key of a card purchase the bank has not debited yet goes through the same chain (``categorised_pending``)."""
+    keys = set(tx_keys)
+    out = {r["tx_key"]: r for r in R.categorised(con, annotations=annotations, only_tx_keys=keys, use_splits=False,
+                                                 memory_dir=memory_dir)}
+    if keys - out.keys():
+        from coach.classify.pending import categorised_pending
+        for r in categorised_pending(con, annotations=annotations, memory_dir=memory_dir, booked=booked):
+            if r["tx_key"] in keys and r["tx_key"] not in out and r.get("split_index") in (None, 0):
+                out[r["tx_key"]] = r
+    return out
 
 
 def _blocker(row: dict) -> tuple[str, str]:
@@ -77,13 +86,15 @@ def simulate_write(state, keys_of: Callable, apply: Callable, annotations_after=
     """(before, after) for the transactions `keys_of(con)` returns. `apply(con)` makes the change WITHOUT committing; it is
     rolled back whatever happens. `annotations_after`: the annotation list to use after the change (annotation previews)."""
     from coach.classify import rules
-    anns = rules.load_annotations(state.cfg.memory_dir)
+    mdir = state.cfg.memory_dir
+    anns = rules.load_annotations(mdir)
+    booked = state.snapshot().ds.txs
     with state.write(quiet=True) as con:
         keys = list(keys_of(con))
-        before = decide(con, anns, keys)
+        before = decide(con, anns, keys, mdir, booked)
         try:
             apply(con)
-            after = decide(con, anns if annotations_after is None else annotations_after, keys)
+            after = decide(con, anns if annotations_after is None else annotations_after, keys, mdir, booked)
         finally:
             con.rollback()
     return before, after

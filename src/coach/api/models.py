@@ -47,7 +47,10 @@ class Page(BaseModel):
 
 class TxOut(BaseModel):
     tx_key: str
-    date: str
+    date: str                               # the purchase date (the day the card was used)
+    purchase_date: Optional[str] = None
+    booked_date: Optional[str] = None       # None: the bank has not debited it yet
+    pending: bool = False
     amount: Money
     category: str
     source: str

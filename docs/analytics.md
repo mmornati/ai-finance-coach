@@ -78,6 +78,60 @@ April). Dividing a 12-month total by 12 for a category that only exists on a 7-m
   now divided by 7 (a 7-month mortgage history showed 7/12 of the real monthly amount), and the household average is taken
   over the months every spending account covers instead of over all months of the longest history.
 
+## Deferred-debit cards: purchase date or booking date
+
+A "carte à débit différé" books a month of purchases as one line on its statement day. Counting that line on the booking date
+makes the month of the debit look heavy and the month of the purchases look light, so the *spending* views count a card purchase
+on the day it was made, and add the purchases the bank has not debited yet.
+
+* **Deferred account.** An account with at least one past batch day: a booked line whose booking date is more than 10 days after
+  its purchase date (`FACT ddmmyy` in the description, 0-45 days before the booking). Nothing else changes for other accounts:
+  their purchase date is their booking date.
+* **Pending purchases.** The purchases the bank lists as not yet debited are stored under a stable key at each sync, so a
+  correction survives. They count only on deferred accounts, only debits (refunds are skipped), and only in EUR (another currency
+  goes to the "foreign" list, as for booked lines). When the bank books one, the sync settles it onto the booked line; until then a
+  pending purchase whose booked twin (same account, same amount, purchase date within a day) is already in the data is dropped from
+  the figures, one pending row per booked line, so nothing is counted twice.
+* **Spend-ready month.** A month's average is fair only once every deferred account has a booked batch line in the *next* month
+  (the statement that closes it). A not-ready month is left out of the averages. A card with no batch for more than 45 days before
+  that next month starts is taken as closed and ignored, so it does not hold every later month back.
+* **Usual at this day.** On the current month, the dashboard and the categories compare with what a usual month had spent *by the
+  same day of the month* (run-rate spending, one-offs left out, purchase day up to today, averaged over the same covered months).
+* **Next debit.** The day of month the card's batches most often fall on (ties: the earliest), clamped to the month's last day; the
+  next such date after today. The block lists only cards that have pending purchases: the pending total, the purchases' date
+  range, the card's balance and what is left after the debit (balance minus pending total: right for a booked balance; a bank
+  that only gives an "available" balance may already have deducted the authorisations).
+* **Cancelled purchases.** A pending purchase the bank stops listing and that no booked line matches is taken as cancelled and
+  dropped, with its corrections, only when the sync could have listed it: a full sync, a purchase date on or after the incremental
+  sync's start date (the last booking minus 7 days), or a later statement batch on the same card that carries a purchase date on or
+  after it (that batch closed its cycle). Otherwise it is kept as it is: a cancelled authorisation older than the sync window can
+  stay counted until the next batch posts (about a month at most), but a correction on a purchase older than the sync window is
+  never lost to a partial response.
+* **Corrections carry over.** A correction made on a pending purchase (a single-line category, a merchant label, a memory fix)
+  follows it when it is booked. A user merchant label is copied to the booked line's merchant if that has none; a user label there
+  is never overwritten.
+
+Which date each figure uses:
+
+| Purchase date (plus pending purchases) | Booking date (pending never read) |
+|---|---|
+| dashboard month card; Categories overview and drill-down; category averages | cash flow, balances, savings rate |
+| budgets and their projection; monthly review | forecast, upcoming payments |
+| `year_review` spending; anomalies' category spikes | recurring and price changes, subscriptions |
+| kid budgets; transactions list (filter and totals) | per-transaction alerts and the digest's variable list |
+| the MCP tools built on these | export, loans, rental, `who_pays`, `tax_candidates`, goals |
+
+The spending MCP tools (`category_averages`, `budget_status`, `monthly_review`, `anomalies`, `explain_spike`, `year_review`,
+`transactions_search`, `explain_transaction`) say so in a `dates` note of their result. `transactions_search` rows and
+`explain_transaction` carry `date` (the purchase date, the same in both tools), `purchase_date` and `booked_date` (`null` while
+pending), like the web API.
+
+Budget-level alerts and the digest's budget block use the same figures as the budgets page, pending included, so an "over budget"
+alert can fire a few days before the debit; per-transaction alerts (unusual charge, new merchant) stay on booked lines.
+
+Known behaviour: the budget rollover carry only uses spend-ready months. An envelope can therefore jump on the batch day, when the
+previous month becomes ready and its unspent part is carried in.
+
 ## E4-3 / E4-4: recurring payments and price changes
 
 `coach recurring [list|changes|missing|refresh] [--all] [--json]`. Algorithm in `recurring.py`:

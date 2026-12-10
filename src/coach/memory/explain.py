@@ -68,11 +68,18 @@ def plain(x: dict) -> dict:
 
 def explain(con, store: MemoryStore, tx_key: str, rules: Optional[dict] = None) -> dict:
     rules = R.load_rules() if rules is None else rules
+    memory_dir = store.root
     row = con.execute("""SELECT t.tx_key, t.booking_date, t.amount, t.description, t.counterparty, e.tx_type, e.op_date,
                                 e.merchant_raw, e.merchant_key, e.fx_amount, e.fx_currency, a.purpose, a.bank,
                                 COALESCE(a.label, a.name, a.uid)
                          FROM transactions t LEFT JOIN tx_enriched e USING(tx_key) LEFT JOIN accounts a ON a.uid=t.account_uid
                          WHERE t.tx_key=?""", (tx_key,)).fetchone()
+    if not row:                                  # a card purchase the bank has not debited yet: parsed in memory
+        from coach.classify.pending import parsed_pending
+        pp = parsed_pending(con, tx_key, memory_dir)
+        if pp:
+            row = (tx_key, pp["date"], pp["amount"], pp["desc"], None, pp["tx_type"], pp["op_date"], pp["merchant_raw"],
+                   pp["merchant_key"], None, None, pp["purpose"], pp["bank"], pp["account_label"])
     if not row:
         raise ExplainError(f"no transaction {tx_key!r}")
     (tx_key, bdate, amount, desc, cpty, ttype, op_date, mraw, mkey, fx, fxc, purpose, bank, acct_label) = row

@@ -465,7 +465,8 @@
       "knn": "libellé automatique (commerçant similaire)",
       "memory": "une annotation de la mémoire",
       "split": "une ventilation sur plusieurs catégories",
-      "none": "pas encore de libellé"
+      "none": "pas encore de libellé",
+      "history": "un ancien libellé du même commerçant"
     },
     "why": {
       "summary": "Pourquoi cette catégorie ?",

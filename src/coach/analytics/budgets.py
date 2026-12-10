@@ -22,10 +22,17 @@ Progress of the current month (``budget_status``, `as_of` = today)
                  over the remaining days. Without recurring information, or in the first 3 days, the plain linear
                  pace spent / elapsed x days is used (``method``).
     status     = ``over`` (spent > available), ``at_risk`` (projected > available) or ``ok``.
+
+Months are spending months: a deferred-debit card line counts in the month of its purchase (``Tx.spend_month``) and the
+card purchases the bank knows but has not debited yet (``Dataset.pending``) count as spent. A recurring series paid by
+such a card is projected on its PURCHASE dates, so a subscription is not counted once as spent and again on the batch
+day. Suggestions and the carry-over use only months whose purchases are all known (``Dataset.spend_ready``).
 """
 from __future__ import annotations
 
+import dataclasses as dc
 import datetime as dt
+import statistics
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -33,8 +40,9 @@ from coach.analytics.common import (CoverageInfo, Result, Scope, add_months_key,
                                     month_end, month_key, month_start, months_between, pct, round_to)
 from coach.analytics.common import note
 from coach.analytics.coverage import last_n
-from coach.analytics.dataset import Dataset, Tx, is_spending
-from coach.analytics.recurring import RecurringResult, detect_recurring, occurrences
+from coach.analytics.dataset import Dataset, Tx, fact_date, is_spending
+from coach.analytics.recurring import (Occurrence, RecurringResult, RecurringSeries, detect_recurring, group_key,
+                                      occurrences)
 
 
 def suggestion_step(c: int) -> int:
@@ -122,14 +130,14 @@ def suggest_budgets(ds: Dataset, months: Optional[int] = None, scope: Optional[S
             skipped.append({"category": cat, "reason": "not a category: classify these transactions first"})
             continue
         carriers = ds.carrying_accounts(cat, scope)
-        ms = last_n(ds.coverage.common_months(carriers), n)
+        ms = last_n([m for m in ds.coverage.common_months(carriers) if ds.spend_ready(m)], n)
         if not ms:
             skipped.append({"category": cat, "reason": "no month fully covered by all accounts carrying it"})
             continue
         per = {m: 0 for m in ms}
         for t in by_cat[cat]:
-            if t.month in per:
-                per[t.month] -= t.amount_c
+            if t.spend_month in per:
+                per[t.spend_month] -= t.amount_c
         vals = [per[m] for m in ms]
         med = median_c(vals)
         if med < 1000:
@@ -163,8 +171,8 @@ def _matches(b, category: str) -> bool:
 def _month_spend(ds: Dataset, b, month: str, uids: set) -> tuple[int, int, list[Tx]]:
     spent = excl = 0
     txs = []
-    for t in ds.txs:
-        if t.month != month or t.account not in uids or not is_spending(t.category) or t.is_saved \
+    for t in [*ds.txs, *ds.pending]:
+        if t.spend_month != month or t.account not in uids or not is_spending(t.category) or t.is_saved \
                 or not _matches(b, t.category):
             continue
         if t.is_one_off:
@@ -173,6 +181,27 @@ def _month_spend(ds: Dataset, b, month: str, uids: set) -> tuple[int, int, list[
             spent -= t.amount_c
             txs.append(t)
     return spent, excl, txs
+
+
+def _on_purchase_dates(ds: Dataset, x: RecurringSeries, by_key: dict) -> RecurringSeries:
+    """A series paid by a deferred-debit card (every payment a card line of a deferred account carrying its purchase
+    date) seen on its purchase dates: occurrences dated on the purchase day, the pending purchases of the same payee
+    added, and the rhythm (last date, usual day of the month) taken from the purchases. Any other series is unchanged.
+    The booking-date series (``recurring.detect_recurring``) is not touched: cash flow and forecast still need it."""
+    if x.account not in ds.deferred_accounts():
+        return x
+    members = [by_key.get(o.tx_key) for o in x.occurrences]
+    if not members or any(t is None or fact_date(t.desc, t.date) is None for t in members):
+        return x
+    tol = ds.settings.recurring_amount_tolerance
+    known = {o.tx_key for o in x.occurrences}
+    twins = [p for p in ds.pending if p.account == x.account and p.key not in known and group_key(ds, p) == x.key
+             and abs(abs(p.amount_c) - abs(x.expected_amount_c)) <= tol * abs(x.expected_amount_c)]
+    occ = sorted([Occurrence(t.key, t.purchase_date, t.amount_c) for t in members]
+                 + [Occurrence(p.key, p.date, p.amount_c) for p in twins], key=lambda o: (o.date, o.tx_key))
+    days = [o.date.day for o in occ[-6:]]
+    return dc.replace(x, occurrences=occ, last_date=occ[-1].date, day_of_month=int(statistics.median_low(days)),
+                      end_of_month=False)
 
 
 def budget_status(ds: Dataset, as_of: Optional[dt.date] = None, recurring: Optional[RecurringResult] = None,
@@ -186,6 +215,7 @@ def budget_status(ds: Dataset, as_of: Optional[dt.date] = None, recurring: Optio
         rec = detect_recurring(ds)
     out: list[BudgetProgress] = []
     all_uids: set[str] = set()
+    by_key = {t.key: t for t in ds.txs}                    # the booked lines behind the series occurrences
     for b in (budgets if budgets is not None else ds.memory.budgets):
         start_m = month_key(b.start) if b.start else None
         if start_m and start_m > month:
@@ -202,7 +232,7 @@ def budget_status(ds: Dataset, as_of: Optional[dt.date] = None, recurring: Optio
             first_m = max(start_m, add_months_key(month, -12))
             # only months the contributing accounts cover count: a month without data is not an unspent month
             carriers = sorted({t.account for t in ds.txs if t.account in uids and _matches(b, t.category)})
-            usable = set(ds.coverage.common_months(carriers))
+            usable = {m for m in ds.coverage.common_months(carriers) if ds.spend_ready(m)}   # its purchases all known
             last_m = add_months_key(month, -1)
             for m in months_between(first_m, last_m) if first_m <= last_m else []:
                 if m in usable:
@@ -219,6 +249,7 @@ def budget_status(ds: Dataset, as_of: Optional[dt.date] = None, recurring: Optio
             for x in rec.series:
                 if x.kind != "expense" or x.account not in uids or not _matches(b, x.category):
                     continue
+                x = _on_purchase_dates(ds, x, by_key)
                 paid += sum(-o.amount_c for o in x.occurrences if month_key(o.date) == month)
                 if x.status == "active" and x.next_expected:
                     later += sum(-x.expected_amount_c for dd, _ov in occurrences(x, as_of + dt.timedelta(days=1),
@@ -240,8 +271,8 @@ def budget_status(ds: Dataset, as_of: Optional[dt.date] = None, recurring: Optio
     counts = {k: sum(1 for p in out if p.status == k) for k in ("over", "at_risk", "ok")}
     budgeted = [b for b in (budgets if budgets is not None else ds.memory.budgets)]
     month_spend: dict[str, int] = {}
-    for t in ds.txs:
-        if t.month == month and is_spending(t.category) and not t.is_saved and not t.is_one_off:
+    for t in [*ds.txs, *ds.pending]:
+        if t.spend_month == month and is_spending(t.category) and not t.is_saved and not t.is_one_off:
             month_spend[t.category] = month_spend.get(t.category, 0) - t.amount_c
     unbudgeted = [{"category": c, "spent_c": v} for c, v in sorted(month_spend.items(), key=lambda x: (-x[1], x[0]))
                   if v > 0 and not any(_matches(b, c) for b in budgeted)][:10]
@@ -250,7 +281,7 @@ def budget_status(ds: Dataset, as_of: Optional[dt.date] = None, recurring: Optio
         del u["spent_c"]
     cov = ds.coverage.info(all_uids, [], f"month to date: {month_start(month)} to {as_of}",
                            [] if ds.memory.budgets else [note("coverage.noBudgets", "no budgets set: see `coach budget suggest`")])
-    refunds = sum(t.amount_c for t in ds.txs if t.month == month and t.category == "income.refund" and t.amount_c > 0)
+    refunds = sum(t.amount_c for t in ds.txs if t.spend_month == month and t.category == "income.refund" and t.amount_c > 0)
     return BudgetStatusResult(as_of, month, out, counts, unbudgeted, cov, refunds, warnings=_problem_lines(ds.memory.budget_problems, "budget"),
                               evidence=sorted({k for p in out for k in p.evidence}))
 

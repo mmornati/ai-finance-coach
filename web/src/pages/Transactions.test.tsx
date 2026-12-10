@@ -28,6 +28,22 @@ describe("TxTable", () => {
   });
 });
 
+describe("TxTable deferred cards", () => {
+  it("shows a to-be-debited badge for a pending purchase and the debit date of a booked one", () => {
+    renderApp(<TxTable onOpen={vi.fn()} items={[
+      tx({ tx_key: "p", entity: "Shop P", date: "2026-10-05", purchase_date: "2026-10-05", booked_date: null, pending: true }),
+      tx({ tx_key: "b", entity: "Shop B", date: "2026-09-20", purchase_date: "2026-09-20", booked_date: "2026-10-02", pending: false }),
+      tx({ tx_key: "s", entity: "Shop S", date: "2026-10-01", purchase_date: "2026-10-01", booked_date: "2026-10-01", pending: false }),
+    ]} />);
+    const rows = screen.getAllByRole("button");
+    expect(within(rows[0]).getByText("to be debited")).toBeInTheDocument();
+    expect(within(rows[1]).queryByText("to be debited")).not.toBeInTheDocument();
+    expect(within(rows[1]).getByText(/debited on 2 oct/i)).toBeInTheDocument();
+    expect(within(rows[2]).queryByText(/debited on/i)).not.toBeInTheDocument();    // debited the day it was bought: nothing to add
+    expect(screen.getByText(/20 sept/i)).toBeInTheDocument();    // the day header is the purchase date
+  });
+});
+
 describe("Transactions page", () => {
   let urls: string[];
   beforeEach(() => {

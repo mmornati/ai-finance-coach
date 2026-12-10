@@ -38,12 +38,15 @@ def merchant_keys_matching(con, key: str) -> list[str]:
 
 
 def correct_merchant(con, key: str, category: str, name: str | None = None, exact: bool = False,
-                     commit: bool = True) -> list[tuple[str, str]]:
+                     commit: bool = True, listed: bool = False) -> list[tuple[str, str]]:
     """Label merchant `key` (or every key matching it as a regex unless `exact`) as `category`, source 'user'.
-    Returns [(merchant_key, merchant_name)]."""
+    `listed`: with `exact`, `key` is taken from a transaction the caller holds (a card purchase the bank has not debited
+    yet has no ``tx_enriched`` row), so it is labelled even when no booked line carries it. Returns [(merchant_key, merchant_name)]."""
     _check_category(category)
     if exact:
         keys = [r[0] for r in con.execute("SELECT DISTINCT merchant_key FROM tx_enriched WHERE merchant_key=?", (key,))]
+        if not keys and listed and key:
+            keys = [key]
     else:
         keys = merchant_keys_matching(con, key)
     if not keys:
@@ -62,10 +65,16 @@ def correct_merchant(con, key: str, category: str, name: str | None = None, exac
     return out
 
 
+def tx_exists(con, tx_key: str) -> bool:
+    """A booked transaction, or a card purchase the bank has not debited yet (``pending_card_purchases``)."""
+    return con.execute("SELECT 1 FROM transactions WHERE tx_key=? UNION ALL "
+                       "SELECT 1 FROM pending_card_purchases WHERE tx_key=?", (tx_key, tx_key)).fetchone() is not None
+
+
 def set_override(con, tx_key: str, category: str, note: str | None = None, commit: bool = True) -> None:
     """This ONE transaction gets `category` whatever the merchant is labelled."""
     _check_category(category)
-    if not con.execute("SELECT 1 FROM transactions WHERE tx_key=?", (tx_key,)).fetchone():
+    if not tx_exists(con, tx_key):
         raise CorrectionError(f"no transaction {tx_key!r}")
     con.execute("INSERT INTO tx_overrides(tx_key, category, note) VALUES (?,?,?) "
                 "ON CONFLICT(tx_key) DO UPDATE SET category=excluded.category, note=excluded.note",

@@ -339,3 +339,16 @@ def savings(decisions: list[Decision], rec, today: dt.date) -> dict:
 
 SAVINGS_NOTE = server_msg("subs.savings.note", "only decisions the bank data confirms count as realised; pending ones are claims (a cancelled "
                                                "service still being paid is flagged). Months are whole calendar months from the effective date.")
+
+
+def stopped_series(decisions, rec, today: dt.date) -> dict:
+    """series id -> effective date, for the confirmed ``cancelled`` / ``switched`` decisions the bank data does not contradict:
+    the calendar and the forecast stop projecting the series after that date (a still-paid one keeps being projected)."""
+    out: dict = {}
+    for d in decisions:
+        if d.state != "confirmed" or d.decision not in ("cancelled", "switched"):
+            continue
+        x = series_of(d, rec)
+        if x is not None and verify(d, rec, today)["status"] != "contradicted":
+            out[x.id] = min(d.effective, out.get(x.id, d.effective))
+    return out

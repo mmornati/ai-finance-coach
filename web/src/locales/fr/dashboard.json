@@ -20,10 +20,16 @@
   "month": {
     "title": "Ce mois-ci, jusqu'à présent",
     "progress": "Dépensé par rapport à un mois habituel",
-    "usual_one": "Un mois habituel représente <amount/> (moyenne de {{count}} mois entièrement couvert, dépenses ponctuelles exclues). Le repère indique où nous en sommes dans le mois.",
-    "usual_many": "Un mois habituel représente <amount/> (moyenne de {{count}} mois entièrement couverts, dépenses ponctuelles exclues). Le repère indique où nous en sommes dans le mois.",
-    "usual_other": "Un mois habituel représente <amount/> (moyenne de {{count}} mois entièrement couverts, dépenses ponctuelles exclues). Le repère indique où nous en sommes dans le mois.",
-    "noAverage": "Aucun mois n'est encore entièrement couvert par tous les comptes : il n'y a donc pas de moyenne fiable pour comparer."
+    "noAverage": "Aucun mois n'est encore entièrement couvert par tous les comptes : il n'y a donc pas de moyenne fiable pour comparer.",
+    "context": "{{month}} · au {{day}} · par date d'achat",
+    "spent": "Dépensé",
+    "usualAtDay": "Habituel au {{day}}",
+    "gapMore": "{{amount}} de plus qu'un mois habituel à cette date",
+    "gapLess": "{{amount}} de moins qu'un mois habituel à cette date",
+    "barNote": "Un mois habituel : {{amount}} ; le repère marque un mois habituel à cette date. Hors dépenses ponctuelles.",
+    "barOneOffs": "Dépenses ponctuelles exclues : {{amount}} ce mois-ci.",
+    "gapSame": "Comme un mois habituel à cette date",
+    "barNotePast": "Un mois habituel : {{amount}}. Hors dépenses ponctuelles."
   },
   "savings": {
     "title": "Taux d'épargne",
@@ -127,5 +133,13 @@
     "daysLeft": "{{days}} j restants",
     "manual": "manuel",
     "memory": "Mémoire : {{errors}} erreur(s), {{warnings}} avertissement(s)"
+  },
+  "deferred": {
+    "title": "Cartes à débit différé",
+    "line": "<amount/> d'achats ({{from}} → {{to}}) seront débités le <b>{{date}}</b>.",
+    "lineNext": "<amount/> d'achats ({{from}} → {{to}}) seront débités au prochain relevé.",
+    "balance": "Solde aujourd'hui",
+    "left": "Reste après débit",
+    "note": "Les achats des 1–2 derniers jours peuvent manquer : la banque les envoie une fois traités."
   }
 }

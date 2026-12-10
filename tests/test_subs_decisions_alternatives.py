@@ -370,3 +370,24 @@ def test_the_ics_uid_of_a_reminder_does_not_change_with_the_day(cfg, world):
         ref = "streambox"
         assert f"UID:{hashlib.sha1(f'contract|{kind}|{ref}'.encode()).hexdigest()[:20]}@ai-finance-coach" in a and \
                f"UID:{hashlib.sha1(f'contract|{kind}|{ref}'.encode()).hexdigest()[:20]}@ai-finance-coach" in c
+
+
+def test_a_cancelled_series_leaves_the_calendar_and_the_forecast_unless_still_paid(world, cfg):
+    from coach.analytics.forecast import forecast
+    from coach.analytics.upcoming import calendar_items
+
+    def projected(b):
+        cal = {i.ref for i in calendar_items(b.ds, 30, recurring=b.rec).items if i.source == "recurring"}
+        fc = {e.ref for a in forecast(b.ds, 30, recurring=b.rec).accounts for e in a.events if e.source == "recurring"}
+        return cal, fc
+
+    b0 = bundle(world, cfg)
+    cloud, fit = ref(b0, "Cloudbox")["series_id"], ref(b0, "Fitclub")["series_id"]
+    cal, fc = projected(b0)
+    assert {cloud, fit} <= cal and {cloud, fit} <= fc
+    # Cloudbox: cancelled, no payment since (pending) -> no longer projected; Fitclub: cancelled but paid after (contradicted) -> still projected
+    decide(world, cfg, "Cloudbox", "cancelled", decided_on="2026-10-03", before=5.99, source="cli")
+    decide(world, cfg, "Fitclub", "cancelled", decided_on="2026-08-20", effective_on="2026-09-01", before=38.50, source="cli")
+    cal, fc = projected(S.load_bundle(world, cfg, TODAY))
+    assert cloud not in cal and cloud not in fc
+    assert fit in cal and fit in fc

@@ -464,7 +464,8 @@
       "knn": "automatic label (similar merchant)",
       "memory": "a memory annotation",
       "split": "a split over categories",
-      "none": "no label yet"
+      "none": "no label yet",
+      "history": "an earlier label of the same merchant"
     },
     "why": {
       "summary": "Why this category?",

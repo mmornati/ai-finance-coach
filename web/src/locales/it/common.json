@@ -465,7 +465,8 @@
       "knn": "etichetta automatica (esercente simile)",
       "memory": "un'annotazione della memoria",
       "split": "una suddivisione tra categorie",
-      "none": "nessuna etichetta per ora"
+      "none": "nessuna etichetta per ora",
+      "history": "un'etichetta precedente dello stesso esercente"
     },
     "why": {
       "summary": "Perché questa categoria?",

@@ -253,7 +253,41 @@ def review_rows(con, cfg, max_conf: float = 0.7, limit: int = 40) -> list[dict]:
                         banks=sorted(b for b in set((banks or "").split(",")) if b),
                         accounts=sorted(x for x in set((accts or "").split(",")) if x),
                         types=sorted(set((types or "").split(",")))))
+    out += _pending_review_rows(con, cfg, {r["key"] for r in out})
     return out[:limit]
+
+
+def _pending_review_rows(con, cfg, queued: set) -> list[dict]:
+    """Card purchases the bank has not debited yet that the whole chain leaves uncategorized, one row per merchant key in
+    the shape of the booked rows (reason ``uncategorized``), after them. A merchant already queued is not repeated: fixing
+    it fixes its pending purchases too. A purchase takes the category of its merchant's booked purchases when it has one."""
+    from types import SimpleNamespace as NS
+    from coach.classify.pending import UNCATEGORIZED, categorised_pending
+    if not con.execute("SELECT 1 FROM pending_card_purchases LIMIT 1").fetchone():
+        return []
+    booked = [NS(date=d, key=k, amount_c=a, mkey=mk, category=c) for d, k, a, mk, c in con.execute(
+        """SELECT t.booking_date, t.tx_key, t.amount, e.merchant_key, m.category FROM transactions t
+           JOIN tx_enriched e USING(tx_key) JOIN merchants m ON m.merchant_key=e.merchant_key""")]
+    groups: dict[str, dict] = {}
+    for r in categorised_pending(con, memory_dir=cfg.memory_dir, booked=booked):
+        k = r["key"]
+        if r["category"] != UNCATEGORIZED or not k or k in queued or r.get("split_index") not in (None, 0):
+            continue
+        g = groups.setdefault(k, dict(key=k, name=r["merchant"], category=UNCATEGORIZED, confidence=None, source=None,
+                                      reason="uncategorized", n=0, total=0.0, at_stake=0.0, raw_example=r["desc"],
+                                      accounts=set(), banks=set(), types=set()))
+        g["n"] += 1
+        g["total"] += r["amount"]
+        g["at_stake"] += abs(r["amount"])
+        g["accounts"].add(r["account"])
+        g["banks"].add(r["bank"] or "")
+        g["types"].add(r["type"])
+    labels = {u: l for u, l in con.execute("SELECT uid, COALESCE(label, name, uid) FROM accounts")}
+    out = []
+    for g in sorted(groups.values(), key=lambda g: -g["at_stake"]):
+        out.append({**g, "total": round(g["total"], 2), "at_stake": round(g["at_stake"], 2), "banks": sorted(b for b in g["banks"] if b),
+                    "accounts": sorted(labels.get(u, u) for u in g["accounts"]), "types": sorted(t for t in g["types"] if t)})
+    return out
 
 
 def cmd_review(a, cfg):

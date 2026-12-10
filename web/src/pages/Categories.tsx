@@ -6,9 +6,10 @@ import { Async, Badge, Button, Card, Dialog, DiffView, EmptyState, Field, Input,
 import { ShareBar } from "@/components/charts";
 import { useDryRun, useScoped, useWrite } from "@/api/hooks";
 import { api } from "@/lib/api";
-import { catLabel, fmtMoney, fmtMonth, groupLabel, parseMoney } from "@/lib/format";
+import { addMonthsKey, catLabel, fmtMoney, fmtMonth, groupLabel, parseMoney } from "@/lib/format";
 import type { CategoryOverview, EditResult } from "@/api/types";
 import { tServerList } from "@/i18n/server";
+import { cn } from "@/lib/utils";
 
 export default function Categories() {
   const q = useScoped<CategoryOverview>("/categories");
@@ -59,11 +60,11 @@ export default function Categories() {
               </Card>
               {rows.length === 0 && <Card><EmptyState title={t("overview.empty")} /></Card>}
               {view === "flat" ? (
-                <Card pad={false}><CatTable rows={rows} max={max} /></Card>
+                <Card pad={false}><CatTable rows={rows} max={max} asOf={d.as_of} day={d.day} /></Card>
               ) : (
                 groups.map((g) => (
                   <Card key={g.group} title={<Link className="hover:underline" to={`/categories/${g.group}`}>{groupLabel(g.group)}</Link>} action={<span className="num text-sm text-muted"><Trans t={t} i18nKey="overview.usualMonth" components={{ b: <b className="text-text" />, amount: g.monthly_avg ? <Money v={g.monthly_avg} round /> : <>–</> }} />{g.low_confidence && <Badge tone="warn" className="ml-2">{t("overview.lowConfidence")}</Badge>}</span>} pad={false}>
-                    <CatTable rows={g.rows} max={max} />
+                    <CatTable rows={g.rows} max={max} asOf={d.as_of} day={d.day} />
                   </Card>
                 ))
               )}
@@ -225,8 +226,10 @@ function groupRows(rows: CategoryOverview["categories"], groups: CategoryOvervie
     .filter((g) => g.rows.length > 0);
 }
 
-function CatTable({ rows, max }: { rows: CategoryOverview["categories"]; max: number }) {
+function CatTable({ rows, max, asOf, day }: { rows: CategoryOverview["categories"]; max: number; asOf: string; day?: number }) {
   const { t } = useTranslation("categories");
+  const cur = asOf.slice(0, 7); // same calendar months the API sums: month_key(today) and the one before
+  const sub = (key: string) => <div className="text-[11px] font-normal text-faint">{fmtMonth(key, "long")}</div>;
   return (
     <div className="overflow-x-auto">
       <table className="w-full min-w-[520px] text-sm">
@@ -234,8 +237,8 @@ function CatTable({ rows, max }: { rows: CategoryOverview["categories"]; max: nu
           <tr>
             <th scope="col" className="px-4 py-2 font-medium">{t("table.category")}</th>
             <th scope="col" className="px-2 py-2 text-right font-medium">{t("table.usualMonth")}</th>
-            <th scope="col" className="px-2 py-2 text-right font-medium">{t("table.thisMonth")}</th>
-            <th scope="col" className="px-4 py-2 text-right font-medium">{t("table.lastMonth")}</th>
+            <th scope="col" className="px-2 py-2 text-right font-medium">{t("table.thisMonth")}{sub(cur)}</th>
+            <th scope="col" className="px-4 py-2 text-right font-medium">{t("table.lastMonth")}{sub(addMonthsKey(cur, -1))}</th>
           </tr>
         </thead>
         <tbody>
@@ -248,12 +251,28 @@ function CatTable({ rows, max }: { rows: CategoryOverview["categories"]; max: nu
                 <div className="mt-1 max-w-56"><ShareBar value={parseMoney(r.monthly_avg) ?? 0} max={max} /></div>
               </td>
               <td className="num px-2 py-2 text-right font-medium">{r.monthly_avg ? fmtMoney(r.monthly_avg, { round: true }) : "–"}<div className="text-[11px] font-normal text-faint">{r.n_months ? t("table.months", { n: r.n_months }) : t("table.noFairAverage")}</div></td>
-              <td className="num px-2 py-2 text-right">{fmtMoney(r.this_month, { round: true })}</td>
+              <td className="num px-2 py-2 text-right">{fmtMoney(r.this_month, { round: true })}<ThisMonthNote r={r} day={day} /></td>
               <td className="num px-4 py-2 text-right text-muted">{fmtMoney(r.last_month, { round: true })}</td>
             </tr>
           ))}
         </tbody>
       </table>
     </div>
+  );
+}
+
+/** This month next to the usual spending by the same day, and the part the deferred cards have not debited yet. */
+function ThisMonthNote({ r, day }: { r: CategoryOverview["categories"][number]; day?: number }) {
+  const { t } = useTranslation("categories");
+  const now = parseMoney(r.this_month) ?? 0;
+  const usual = parseMoney(r.usual_to_date ?? null);
+  const pending = parseMoney(r.pending ?? null) ?? 0;
+  return (
+    <>
+      {usual !== null && day != null && (usual > 0 || now > 0) && (
+        <div className={cn("text-[11px] font-normal", now > usual * 1.1 && now - usual > 5 ? "text-neg" : "text-faint")}>{t("table.usualAtDay", { day, amount: fmtMoney(r.usual_to_date!, { round: true }) })}</div>
+      )}
+      {pending > 0 && <div className="text-[11px] font-normal text-faint">{t("table.pending", { amount: fmtMoney(r.pending!, { round: true }) })}</div>}
+    </>
   );
 }

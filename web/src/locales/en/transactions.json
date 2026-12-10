@@ -54,6 +54,8 @@
   "row": {
     "transfer": "transfer",
     "attributedTo": "Attributed to",
-    "split": "split"
+    "split": "split",
+    "pending": "to be debited",
+    "debitedOn": "debited on {{date}}"
   }
 }

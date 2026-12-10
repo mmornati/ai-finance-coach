@@ -488,6 +488,24 @@ uv run coach rental add ID --set account=LABEL --set loan=ID | edit ID --set com
 uv run coach rental vacancy ID --start D [--end D] | market-rate ID --rate R [--as-of D]               # previewed, written after a typed yes
 ```
 
+Deferred-debit cards (spending by purchase date, `docs/analytics.md`) add these API fields:
+
+* `GET /analytics/month-categories`: `run_so_far` (run-rate spending so far, one-offs left out), `usual_to_date` (a usual month by
+  `day`) and `day` (day of month, current month only; `null` otherwise); per category `usual_to_date` (`null` for a non-current month or without a covered month) and `pending`;
+  `deferred[]`, one per deferred card with pending purchases: `account`, `pending_total`, `n`, `from`, `to`, `next_debit`
+  (always set today; typed nullable defensively, and the UI then shows "at next statement"), `balance`, `left_after`,
+  `balance_date` (`null` when the card has no balance). Only cards with pending purchases are listed. It is also returned for past
+  months; the UI shows it on the current month only.
+* `GET /categories` (overview): rows and groups carry `usual_to_date` (nullable as above) and `pending`; top level `day`.
+* Transactions (list and detail): `date` is the purchase date; plus `purchase_date`, `booked_date` (`null` while pending) and
+  `pending`.
+* MCP: the spending tools add a `dates` note (spending by purchase date, pending card purchases included);
+  `transactions_search` rows and `explain_transaction` carry `date` (purchase date), `purchase_date` and `booked_date`.
+
+At each sync, a pending purchase the bank no longer lists settles onto its booked line, or is dropped as cancelled only when that
+sync could have listed it (full sync, a purchase date on or after the incremental start, or a later statement batch covering its
+date); otherwise it is kept with its corrections (`docs/analytics.md`).
+
 ## Alerts & the weekly summary (E10)
 
 One engine turns signals the app already computes (a bank consent about to expire, a sync that keeps failing, an unusual charge, a price rise,

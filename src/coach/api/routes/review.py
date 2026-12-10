@@ -54,8 +54,11 @@ def confirm(req: KeyBody, state: AppState = Depends(get_state)):
 
 @router.post("/review/correct", summary="Set the category of a merchant (every transaction with this merchant key)")
 def correct(req: CorrectBody, state: AppState = Depends(get_state)):
+    # a merchant of the queue may exist only in card purchases the bank has not debited yet (no booked line carries its
+    # key); those rows do not depend on the threshold, so the default queue holds them all
+    listed = any(r["key"] == req.key for r in queue(state, 0.7))
     with state.write() as con:
-        rows = corrections.correct_merchant(con, req.key, req.category, exact=True)
+        rows = corrections.correct_merchant(con, req.key, req.category, exact=True, listed=listed)
     return {"key": req.key, "category": req.category, "merchants": [k for k, _ in rows]}
 
 

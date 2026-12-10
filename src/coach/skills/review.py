@@ -65,6 +65,11 @@ def baseline_months(ds: Dataset, carriers: list, month: str, window: int) -> lis
     return last_n([m for m in ds.coverage.common_months(carriers) if m < month], window)
 
 
+def spend_baseline_months(ds: Dataset, carriers: list, month: str, window: int) -> list[str]:
+    """`baseline_months` for spending by purchase month: only months whose card purchases are all known."""
+    return last_n([m for m in ds.coverage.common_months(carriers) if m < month and ds.spend_ready(m)], window)
+
+
 # ---------------------------------------------------------------- monthly_review
 
 def monthly_review(ds: Dataset, month: Optional[str] = None, recurring: Optional[RecurringResult] = None,
@@ -73,7 +78,7 @@ def monthly_review(ds: Dataset, month: Optional[str] = None, recurring: Optional
     month = _check_month(ds, month)
     cur = month_key(ds.today)
     rec = recurring or detect_recurring(ds)
-    sp = spending_txs(ds)
+    sp = spending_txs(ds, with_pending=True)                  # by purchase month, card purchases not yet debited included
     by_cat: dict[str, list] = {}
     for t in sp:
         by_cat.setdefault(t.category, []).append(t)
@@ -104,12 +109,12 @@ def monthly_review(ds: Dataset, month: Optional[str] = None, recurring: Optional
     for cat, txs in sorted(by_cat.items()):
         carriers = ds.carrying_accounts(cat)
         covered = set(ds.coverage.common_months(carriers))
-        bm = baseline_months(ds, carriers, month, _window(ds, cat))
+        bm = spend_baseline_months(ds, carriers, month, _window(ds, cat))
         bset = set(bm)
-        in_m = [t for t in txs if t.month == month]
+        in_m = [t for t in txs if t.spend_month == month]
         run = -sum(t.amount_c for t in in_m if not t.is_one_off)
         one = -sum(t.amount_c for t in in_m if t.is_one_off)
-        usual = div_cents(-sum(t.amount_c for t in txs if t.month in bset and not t.is_one_off), len(bm)) if bm else None
+        usual = div_cents(-sum(t.amount_c for t in txs if t.spend_month in bset and not t.is_one_off), len(bm)) if bm else None
         if not in_m and (usual is None or usual < MOVER_MIN_C):
             continue
         row = {"category": cat, "spent": _m(run), "one_off": _m(one), "n_tx": len(in_m),
@@ -128,7 +133,7 @@ def monthly_review(ds: Dataset, month: Optional[str] = None, recurring: Optional
     for r in movers:
         cat = r["category"]
         r["direction"] = "up" if r["_delta"] > 0 else "down"
-        tops = sorted((t for t in by_cat[cat] if t.month == month and not t.is_one_off), key=lambda t: (t.amount_c, t.key))[:3]
+        tops = sorted((t for t in by_cat[cat] if t.spend_month == month and not t.is_one_off), key=lambda t: (t.amount_c, t.key))[:3]
         r["evidence"] = [t.key for t in tops]
         r["series"] = [x.id for x in rec.series if x.category == cat and x.status == "active"
                        and any(o.date.isoformat().startswith(month) for o in x.occurrences)][:5]
@@ -140,7 +145,7 @@ def monthly_review(ds: Dataset, month: Optional[str] = None, recurring: Optional
     for r in rows + nobase:
         for k in ("_delta", "_run", "_usual"):
             r.pop(k, None)
-    oneoffs = sorted((t for t in sp if t.month == month and t.is_one_off), key=lambda t: (t.amount_c, t.key))
+    oneoffs = sorted((t for t in sp if t.spend_month == month and t.is_one_off), key=lambda t: (t.amount_c, t.key))
     anomalies_month = [{"id": a.id, "type": a.type, "severity": a.severity, "subject": a.subject, "amount": _m(a.amount_c),
                         "evidence": a.evidence[:3]} for a in anm.anomalies if str(a.period).startswith(month)][:6]
 
@@ -204,18 +209,18 @@ def explain_spike(ds: Dataset, *, category: Optional[str] = None, account: Optio
         raise ValueError("give exactly one of category (a category or a group) or account")
     month = _check_month(ds, month)
     rec = recurring or detect_recurring(ds)
-    sp = spending_txs(ds)
+    sp = spending_txs(ds, with_pending=True)                  # by purchase month, as monthly_review
     txs, carriers, scope_name = _scope_txs(ds, sp, category, account)
     covered = set(ds.coverage.common_months(carriers))
-    bm = last_n([m for m in sorted(covered) if m < month], ds.settings.average_window_months)
+    bm = last_n([m for m in sorted(covered) if m < month and ds.spend_ready(m)], ds.settings.average_window_months)
     bset, n = set(bm), len(bm)
-    in_m = [t for t in txs if t.month == month]
+    in_m = [t for t in txs if t.spend_month == month]
     members = {o.tx_key: x.id for x in rec.series for o in x.occurrences}
     first_seen: dict[str, object] = {}
     for t in sp:
         if t.amount_c < 0:
             f = first_seen.get(t.entity)
-            first_seen[t.entity] = t.date if f is None or t.date < f else f
+            first_seen[t.entity] = t.purchase_date if f is None or t.purchase_date < f else f
     m0, m1 = month_start(month), month_end(month)
 
     def new(t) -> bool:
@@ -229,7 +234,7 @@ def explain_spike(ds: Dataset, *, category: Optional[str] = None, account: Optio
     for t in in_m:
         classes[klass(t)] -= t.amount_c
     month_run = classes["recurring"] + classes["new_merchant"] + classes["habitual"]
-    base_run_sum = -sum(t.amount_c for t in txs if t.month in bset and not t.is_one_off)
+    base_run_sum = -sum(t.amount_c for t in txs if t.spend_month in bset and not t.is_one_off)
     usual = div_cents(base_run_sum, n) if n else None
     # merchants: delta numerator = n x month - base total (exact), delta = numerator / n
     ent: dict[str, dict] = {}
@@ -243,7 +248,7 @@ def explain_spike(ds: Dataset, *, category: Optional[str] = None, account: Optio
         e["new"] = e["new"] or new(t)
     base_by_ent: dict[str, int] = {}
     for t in txs:
-        if t.month in bset and not t.is_one_off:
+        if t.spend_month in bset and not t.is_one_off:
             base_by_ent[t.entity] = base_by_ent.get(t.entity, 0) - t.amount_c
     merchants = []
     if n:
@@ -263,13 +268,13 @@ def explain_spike(ds: Dataset, *, category: Optional[str] = None, account: Optio
     # categories (useful for a group or an account)
     cats: dict[str, list] = {}
     for t in txs:
-        if t.month == month or t.month in bset:
+        if t.spend_month == month or t.spend_month in bset:
             cats.setdefault(t.category, []).append(t)
     cat_rows = []
     if n:
         for c, ts in cats.items():
-            run = -sum(t.amount_c for t in ts if t.month == month and not t.is_one_off)
-            ub = div_cents(-sum(t.amount_c for t in ts if t.month in bset and not t.is_one_off), n)
+            run = -sum(t.amount_c for t in ts if t.spend_month == month and not t.is_one_off)
+            ub = div_cents(-sum(t.amount_c for t in ts if t.spend_month in bset and not t.is_one_off), n)
             cat_rows.append({"category": c, "spent": _m(run), "usual": _m(ub), "delta": _m(run - ub), "_d": run - ub})
         cat_rows.sort(key=lambda r: (-r["_d"], r["category"]))
         for r in cat_rows:
@@ -279,13 +284,13 @@ def explain_spike(ds: Dataset, *, category: Optional[str] = None, account: Optio
     ly = add_months_key(month, -12)
     ly_out: dict
     if ly in covered:
-        ly_all = -sum(t.amount_c for t in txs if t.month == ly)
-        ly_run = -sum(t.amount_c for t in txs if t.month == ly and not t.is_one_off)
+        ly_all = -sum(t.amount_c for t in txs if t.spend_month == ly)
+        ly_run = -sum(t.amount_c for t in txs if t.spend_month == ly and not t.is_one_off)
         ly_out = {"month": ly, "available": True, "spent": _m(ly_all), "spent_ex_one_offs": _m(ly_run),
                   "delta_ex_one_offs": _m(month_run - ly_run), "pct": _pct(month_run - ly_run, ly_run)}
     else:
         ly_out = {"month": ly, "available": False,
-                  "reason": "no data" if not any(t.month == ly for t in txs) and not any(
+                  "reason": "no data" if not any(t.spend_month == ly for t in txs) and not any(
                       a for a in carriers if ds.coverage.of(a).first and ds.coverage.of(a).first <= month_start(ly))
                   else "that month is not fully covered by every account carrying this spending"}
     notes = []

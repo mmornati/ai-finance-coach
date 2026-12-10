@@ -145,8 +145,9 @@ def test_a_different_amount_or_category_is_not_taken_for_the_missed_payment():
 
 def test_two_payments_of_a_quarterly_property_charge_make_a_low_confidence_series():
     q = [tx("2026-01-10", -594.36, "housing.property_charges", entity="SYNDIC"), tx("2026-04-10", -594.36, "housing.property_charges", entity="SYNDIC")]
-    (s,) = recurring.detect_recurring(make_ds(q + [tx("2026-05-01", -1.0, "food.groceries")])).series
+    (s,) = recurring.detect_recurring(make_ds(q + [tx("2026-05-01", -1.0, "food.groceries")], today=D("2026-05-15"))).series
     assert s.cadence == "quarterly" and s.confidence <= 0.5 and s.n_occurrences == 2
+    assert recurring.detect_recurring(make_ds(q)).series == []          # by TODAY the July charge never came: the pair is refuted
     food = [tx("2026-01-10", -60.0, "food.restaurants", entity="BISTRO"), tx("2026-04-10", -60.0, "food.restaurants", entity="BISTRO")]
     assert recurring.detect_recurring(make_ds(food)).series == []
 
@@ -574,6 +575,28 @@ def test_ended_series_are_not_reported_and_a_change_can_be_dismissed(cfg, capsys
     assert cid in capsys.readouterr().out
     with pytest.raises(SystemExit):
         run(cfg, "recurring", "dismiss-change", "chg_nope")
+
+
+def test_a_series_can_be_dismissed_as_not_recurring_through_the_cli(cfg, capsys):
+    con = make_world(cfg)
+    for i in range(6):
+        add_tx(con, "fo", f"nr{i}", add_months(D("2026-01-04"), i).isoformat(), -24.0, "SHOPCO", "card")
+    con.commit()
+    run(cfg, "recurring", "list", "--all")
+    sid = re.search(r"(rec_[0-9a-f]{10}) .*SHOPCO", capsys.readouterr().out, re.I).group(1)
+    run(cfg, "recurring", "dismiss", sid, "--note", "one-off orders")
+    assert sid in capsys.readouterr().out
+    assert con.execute("SELECT note FROM recurring_dismissals WHERE id = ?", (sid,)).fetchone() == ("one-off orders",)
+    run(cfg, "recurring", "list", "--all")
+    assert sid not in capsys.readouterr().out
+    run(cfg, "recurring", "dismiss", sid)                                   # twice: says so, does not fail
+    assert "already dismissed" in capsys.readouterr().out
+    run(cfg, "recurring", "undismiss", sid)
+    capsys.readouterr()
+    run(cfg, "recurring", "list", "--all")
+    assert sid in capsys.readouterr().out
+    with pytest.raises(SystemExit):
+        run(cfg, "recurring", "dismiss", "rec_nope")
 
 
 def test_ics_with_transfers_carries_no_payer_or_account_names():

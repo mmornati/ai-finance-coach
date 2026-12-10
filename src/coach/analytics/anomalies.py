@@ -7,7 +7,9 @@ Four detectors (thresholds in ``[analytics]``, see :mod:`coach.analytics.setting
     `anomaly_min_history_months` (6) earlier covered months are needed. Robust z-score on the monthly totals
     (zero months count): z = (x - median) / scale with scale = max(1.4826 * MAD, 10 % of the median, 10 EUR).
     Reported when z >= `anomaly_z` (3.5) AND x - median >= `anomaly_min_excess` (50 EUR) AND x >= `anomaly_min_ratio` (1.5) x median.
-    One-off / capital / exclude_from_averages transactions are left out (the user already explained them).
+    One-off / capital / exclude_from_averages transactions are left out (the user already explained them). Months are
+    spending months (``Tx.spend_month``: a deferred-debit card line counts in its purchase month, card purchases not yet
+    debited included), and only months whose purchases are all known (``Dataset.spend_ready``) are used.
     Severity: high if z >= 8 or excess >= 500 EUR; medium if z >= 5 or excess >= 200 EUR; else low.
 ``duplicate_charge``   the same merchant (entity) and the same amount, at least `anomaly_duplicate_min_amount`,
     booked on the same account within `anomaly_duplicate_days` days. Pairs inside one recurring series and split
@@ -29,6 +31,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Optional
 
+from coach.analytics.averages import pending_in
 from coach.analytics.common import (CoverageInfo, Result, Scope, median_c, money_str)
 from coach.analytics.common import non_eur_note, note
 from coach.analytics.coverage import last_n
@@ -90,17 +93,18 @@ def category_spikes(ds: Dataset, scope: Optional[Scope] = None) -> list[Anomaly]
     s = ds.settings
     out: list[Anomaly] = []
     by_cat: dict[str, list[Tx]] = {}
-    for t in _run_rate_spend(ds, scope):
+    pend = [t for t in pending_in(ds, scope) if is_spending(t.category) and not t.is_saved and not t.is_one_off]
+    for t in [*_run_rate_spend(ds, scope), *pend]:
         by_cat.setdefault(t.category, []).append(t)
     for cat, txs in sorted(by_cat.items()):
         carriers = ds.carrying_accounts(cat, scope)
-        months = ds.coverage.common_months(carriers)
+        months = [m for m in ds.coverage.common_months(carriers) if ds.spend_ready(m)]
         if len(months) < s.anomaly_min_history_months + 1:
             continue
         per: dict[str, int] = {m: 0 for m in months}
         for t in txs:
-            if t.month in per:
-                per[t.month] -= t.amount_c
+            if t.spend_month in per:
+                per[t.spend_month] -= t.amount_c
         for m in last_n(months, s.anomaly_months):
             hist = [per[h] for h in months if h < m][-24:]
             if len(hist) < s.anomaly_min_history_months:
@@ -121,7 +125,7 @@ def category_spikes(ds: Dataset, scope: Optional[Scope] = None) -> list[Anomaly]
             else:
                 sev = "high" if z >= 8 or excess >= 50000 else "medium" if z >= 5 or excess >= 20000 else "low"
                 zr = round(z, 2)
-            big = sorted((t for t in txs if t.month == m), key=lambda t: (t.amount_c, t.key))[:5]
+            big = sorted((t for t in txs if t.spend_month == m), key=lambda t: (t.amount_c, t.key))[:5]
             text = (f"Spending in {cat} in {m} is {_eur(x)}, versus a typical {_eur(med)} per month "
                     + (f"(robust z-score {z:.1f}, {len(hist)} earlier months)." if zr is not None else
                        f"(usually nothing in this category; {len(hist)} earlier months)."))

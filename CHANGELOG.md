@@ -25,6 +25,36 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   comments and a summary checked against the privacy rules of `CLAUDE.md`, then an approval once every CI check is green.
   Merging and releasing stay manual; fork pull requests are reviewed only on request (`@claude review`).
 
+### Added: deferred-debit cards counted by purchase date
+- A card whose statement is booked as one line (an account with a booked line more than 10 days after its purchase date) is a
+  deferred-debit account. The spending views (dashboard month card, Categories, averages, budgets and projection, monthly review,
+  year review, anomalies' category spikes, kid budgets, transactions list, MCP tools) count its purchases on the purchase date and
+  include the purchases the bank has not debited yet (debits in EUR only, never twice once booked). Cash flow, balances, forecast,
+  recurring, subscriptions, loans, rental, export and per-transaction alerts keep the booking date.
+- The dashboard and Categories show what a usual month had spent by the same day. The dashboard month card also lists each deferred
+  card with pending purchases: what it will still debit, the next debit date, its balance and what is left after.
+- A month enters the averages once every deferred card has booked the statement that closes it (a card silent for 45 days is ignored).
+- A correction on a pending purchase (category, merchant label, memory) follows it when it is booked.
+- A pending purchase that one sync no longer lists is dropped as cancelled only when that sync covered its date (a full sync, or
+  a purchase on or after the incremental start date) or a later statement batch covers it; otherwise it is kept with its
+  corrections.
+- Known: the budget rollover only carries spend-ready months, so an envelope can jump on the batch day.
+- API: `month_categories` and the categories overview gain `usual_to_date`, `pending`, `day`, `run_so_far` and `deferred[]`;
+  transaction items gain `purchase_date`, `booked_date` and `pending`.
+- MCP: the spending tools state in a `dates` note that spending uses the purchase date and includes card purchases not yet
+  debited; `transactions_search` and `explain_transaction` both give `date` = purchase date, `purchase_date` and `booked_date`.
+
+### Fixed: upcoming payments that will not come
+- A series of only two payments (quarterly or yearly) is dropped once its third payment is missed (the last one is older than the
+  cadence's maximum gap): two payments three months apart are no longer projected for months after the rhythm broke.
+- A confirmed `cancelled` / `switched` decision stops the series in the calendar and the forecast after its effective date, unless the
+  bank data contradicts it (a payment after the date): the series keeps being projected and the "still charged" reminder shows.
+- Deferred-debit cards: the rhythm of a series is tested on the purchase date written in the description ('FACT ddmmyy'), not on
+  the monthly debit day every purchase is booked on; a shop visited about once a month is no longer a "monthly payment". A real
+  subscription on such a card stays detected and is still projected on the debit day.
+- `coach recurring dismiss ID [--note]` marks a detected series as not recurring (one-off purchases that line up); every detection drops
+  it. `coach recurring undismiss ID` undoes it. Stored in `recurring_dismissals` (migration 0027).
+
 ### Added: optional LLM usage log line
 - With `COACH_USAGE_LOG=1`, each recorded model call also writes one JSON line on stderr (model, job, tokens, cost, duration; never a
   prompt or an answer), so a log collector on the same machine can chart it. Off by default, and the app makes no new network call.

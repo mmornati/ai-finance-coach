@@ -17,9 +17,16 @@
   "month": {
     "title": "This month so far",
     "progress": "Spent compared with a usual month",
-    "usual_one": "A usual month is <amount/> (average of {{count}} fully covered month, one-offs left out). The tick shows how far into the month we are.",
-    "usual_other": "A usual month is <amount/> (average of {{count}} fully covered months, one-offs left out). The tick shows how far into the month we are.",
-    "noAverage": "No month is fully covered by every account yet, so there is no fair average to compare with."
+    "noAverage": "No month is fully covered by every account yet, so there is no fair average to compare with.",
+    "context": "{{month}} · day {{day}} · by purchase date",
+    "spent": "Spent",
+    "usualAtDay": "Usual by day {{day}}",
+    "gapMore": "{{amount}} more than a usual month by this date",
+    "gapLess": "{{amount}} less than a usual month by this date",
+    "barNote": "A usual month is {{amount}}; the marker shows a usual month by this date. One-offs left out.",
+    "barOneOffs": "One-offs left out: {{amount}} this month.",
+    "gapSame": "Same as a usual month by this date",
+    "barNotePast": "A usual month is {{amount}}. One-offs left out."
   },
   "savings": {
     "title": "Savings rate",
@@ -116,5 +123,13 @@
     "daysLeft": "{{days}} d left",
     "manual": "manual",
     "memory": "Memory: {{errors}} error(s), {{warnings}} warning(s)"
+  },
+  "deferred": {
+    "title": "Deferred-debit cards",
+    "line": "<amount/> of purchases ({{from}} to {{to}}) will be debited on <b>{{date}}</b>.",
+    "lineNext": "<amount/> of purchases ({{from}} to {{to}}) will be debited on the next statement date.",
+    "balance": "Balance today",
+    "left": "Left after the debit",
+    "note": "Purchases from the last day or two may be missing: the bank sends them once processed."
   }
 }
