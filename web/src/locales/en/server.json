@@ -268,8 +268,8 @@
     "keptBySource_other": "{{count}} transactions keep their {{source}} category",
     "keptByTransferLink_one": "{{count}} transaction keeps its category because of a linked internal transfer",
     "keptByTransferLink_other": "{{count}} transactions keep their category because of a linked internal transfer",
-    "keptByTypeRule_one": "{{count}} transaction keeps its category because of a rule on the kind of operation (card, direct debit...)",
-    "keptByTypeRule_other": "{{count}} transactions keep their category because of a rule on the kind of operation (card, direct debit...)",
+    "keptByTypeRule_one": "{{count}} transaction keeps its category because of a rule on the kind of operation (card, direct debit, transfer...): to change them anyway, choose “Remember with a memory annotation”",
+    "keptByTypeRule_other": "{{count}} transactions keep their category because of a rule on the kind of operation (card, direct debit, transfer...): to change them anyway, choose “Remember with a memory annotation”",
     "splitKeeps": "A split transaction keeps its split parts; clear the split to use this category."
   },
   "coverage": {

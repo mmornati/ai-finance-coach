@@ -44,7 +44,9 @@
     "matching": "Corrispondenti",
     "net": "Saldo",
     "in": "Entrate",
-    "out": "Uscite"
+    "out": "Uscite",
+    "spent": "Speso",
+    "spentHint": "Spese al netto dei rimborsi: esclusi trasferimenti, entrate e risparmi"
   },
   "emptyTitle": "Nessuna transazione corrisponde",
   "emptyBody": "Prova a togliere un filtro.",
@@ -55,5 +57,13 @@
     "transfer": "bonifico",
     "attributedTo": "Attribuita a",
     "split": "suddivisa"
+  },
+  "byCategory": {
+    "title": "Per categoria",
+    "spending": "Spese",
+    "moneyIn": "Entrate",
+    "count_one": "{{count}} operazione",
+    "count_many": "{{count}} operazioni",
+    "count_other": "{{count}} operazioni"
   }
 }

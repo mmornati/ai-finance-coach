@@ -286,9 +286,9 @@
     "keptByTransferLink_many": "{{count}} transazioni mantengono la loro categoria a causa di un bonifico interno collegato",
     "keptByTransferLink_one": "{{count}} transazione mantiene la sua categoria a causa di un bonifico interno collegato",
     "keptByTransferLink_other": "{{count}} transazioni mantengono la loro categoria a causa di un bonifico interno collegato",
-    "keptByTypeRule_many": "{{count}} transazioni mantengono la loro categoria a causa di una regola sul tipo di operazione (carta, addebito diretto…)",
-    "keptByTypeRule_one": "{{count}} transazione mantiene la sua categoria a causa di una regola sul tipo di operazione (carta, addebito diretto…)",
-    "keptByTypeRule_other": "{{count}} transazioni mantengono la loro categoria a causa di una regola sul tipo di operazione (carta, addebito diretto…)",
+    "keptByTypeRule_many": "{{count}} transazioni mantengono la loro categoria a causa di una regola sul tipo di operazione (carta, addebito diretto, bonifico…): per cambiarle comunque, scegli «Ricorda con un'annotazione»",
+    "keptByTypeRule_one": "{{count}} transazione mantiene la sua categoria a causa di una regola sul tipo di operazione (carta, addebito diretto, bonifico…): per cambiarle comunque, scegli «Ricorda con un'annotazione»",
+    "keptByTypeRule_other": "{{count}} transazioni mantengono la loro categoria a causa di una regola sul tipo di operazione (carta, addebito diretto, bonifico…): per cambiarle comunque, scegli «Ricorda con un'annotazione»",
     "splitKeeps": "Una transazione suddivisa mantiene le sue parti: rimuovi la suddivisione per usare questa categoria."
   },
   "coverage": {

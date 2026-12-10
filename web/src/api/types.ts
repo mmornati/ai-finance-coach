@@ -83,7 +83,8 @@ export interface TxItem {
   merchant: string | null; description: string; account: string; account_label: string; owner: string | null; purpose: string | null;
   type: string | null; split: boolean; overridden: boolean; transfer_linked: boolean; person?: string | null;
 }
-export interface TxList { items: TxItem[]; totals: { count: number; sum: Money; income: Money; outflow: Money }; limit: number; offset: number; total: number; next_offset: number | null }
+export interface CategoryTotal { category: string; count: number; sum: Money }
+export interface TxList { items: TxItem[]; totals: { count: number; sum: Money; income: Money; outflow: Money; spending: Money; by_category: CategoryTotal[] }; limit: number; offset: number; total: number; next_offset: number | null }
 /** One step of the decision chain: `step` / `detail` in English, `step_code` (labels.explainStep) and `detail_msg` for the web (i18n step 4d). */
 export interface ExplainStep { step: string; step_code?: string; applies: boolean; detail: string; detail_msg?: ServerMsg | null; category: string | null; source: string | null; decides: boolean }
 export interface TxDetail {

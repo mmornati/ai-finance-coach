@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderApp } from "@/test/utils";
-import Transactions, { TxTable } from "./Transactions";
+import Transactions, { ByCategory, TxTable } from "./Transactions";
 import { resetCsrfForTests } from "@/lib/api";
 import type { TxItem } from "@/api/types";
 
@@ -37,7 +37,7 @@ describe("Transactions page", () => {
     vi.stubGlobal("fetch", vi.fn(async (url: string) => {
       urls.push(url);
       const body = url.includes("/transactions")
-        ? { items: [tx({})], totals: { count: 1, sum: "-29.54", income: "0.00", outflow: "-29.54" }, limit: 60, offset: 0, total: 1, next_offset: null }
+        ? { items: [tx({})], totals: { count: 1, sum: "-29.54", income: "0.00", outflow: "-29.54", spending: "12.00", by_category: [{ category: "shopping.marketplace", count: 1, sum: "-29.54" }] }, limit: 60, offset: 0, total: 1, next_offset: null }
         : url.includes("/meta/filters") ? { accounts: [], owners: [], members: [], purposes: [], tags: [], sources: [], events: [], groups: [], today: "2026-10-04" }
         : url.includes("/meta/taxonomy") ? { groups: [] } : {};
       return new Response(JSON.stringify(body), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -49,6 +49,7 @@ describe("Transactions page", () => {
     renderApp(<Transactions />, "/transactions?category=food.groceries&date_from=2026-01-01&tag=one_off");
     await screen.findByText("Whatnot");
     expect(screen.getByText("Matching").parentElement).toHaveTextContent("1");
+    expect(screen.getByText("Spent").parentElement).toHaveTextContent(/12,00/);
     const call = urls.find((u) => u.startsWith("/api/v1/transactions?"))!;
     const p = new URL(call, "http://x").searchParams;
     expect(p.get("category")).toBe("food.groceries");
@@ -58,10 +59,41 @@ describe("Transactions page", () => {
     expect(screen.getByRole("button", { name: /export csv/i })).toBeEnabled();
   });
 
+  it("hides internal transfers unless the URL asks for them", async () => {
+    const sent = () => new URL(urls.filter((u) => u.startsWith("/api/v1/transactions?")).at(-1)!, "http://x").searchParams.get("exclude_transfers");
+    const first = renderApp(<Transactions />, "/transactions");
+    await screen.findByText("Whatnot");
+    expect(sent()).toBe("true");
+    first.unmount();
+    urls.length = 0;
+    renderApp(<Transactions />, "/transactions?exclude_transfers=false");
+    await screen.findByText("Whatnot");
+    expect(sent()).toBe("false");
+  });
+
   it("searches after a pause and sends the text", async () => {
     renderApp(<Transactions />, "/transactions");
     await screen.findByText("Whatnot");
     await userEvent.type(screen.getByRole("searchbox", { name: /search transactions/i }), "what");
     await waitFor(() => expect(urls.some((u) => u.includes("q=what"))).toBe(true), { timeout: 2000 });
+  });
+});
+
+describe("ByCategory", () => {
+  it("ranks spending first, puts money in apart, and filters the list on a click", async () => {
+    const pick = vi.fn();
+    renderApp(<ByCategory onPick={pick} rows={[
+      { category: "food.groceries", count: 12, sum: "-420.50" },
+      { category: "housing.energy", count: 2, sum: "-80.00" },
+      { category: "income.salary", count: 1, sum: "3200.00" },
+    ]} />);
+    const spend = screen.getByRole("list", { name: "Spending" });
+    const rows = within(spend).getAllByRole("button");
+    expect(rows).toHaveLength(2);
+    expect(within(rows[0]).getByText(/420,50/)).toBeInTheDocument();
+    expect(within(rows[0]).getByText(/12/)).toBeInTheDocument();
+    expect(within(screen.getByRole("list", { name: "Money in" })).getByText(/3\s?200,00/)).toBeInTheDocument();
+    await userEvent.click(rows[1]);
+    expect(pick).toHaveBeenCalledWith("housing.energy");
   });
 });

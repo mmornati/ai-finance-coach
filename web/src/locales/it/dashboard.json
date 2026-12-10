@@ -41,7 +41,8 @@
   },
   "cashflow": {
     "title": "Flusso di cassa",
-    "subtitle": "Entrate e uscite per mese; le barre più chiare sono i mesi non coperti per intero da tutti i conti"
+    "subtitle": "Entrate e uscite per mese; le barre più chiare sono i mesi non coperti per intero da tutti i conti. Clicca su un mese per vederne i movimenti",
+    "range": { "label": "Periodo", "6": "6 mesi", "12": "12 mesi", "24": "2 anni", "all": "Tutto" }
   },
   "forecast": {
     "title": "Prossimi 90 giorni",

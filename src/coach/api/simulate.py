@@ -52,6 +52,8 @@ def blocked_warning(b: dict) -> tuple[str, dict]:
     if kind == "transfer_link":
         return text, server_msg("categoryEdit.keptByTransferLink", text, count=n)
     if kind == "type_rule":
+        # a type rule beats a merchant label (docs/reference.md precedence): only a memory annotation overrides it
+        text += "; to change them anyway, remember the category with a memory annotation"
         return text, server_msg("categoryEdit.keptByTypeRule", text, count=n)
     return text, server_msg("categoryEdit.keptBySource", text, count=n, source=value)
 

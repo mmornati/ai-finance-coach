@@ -1,7 +1,8 @@
-import { Link } from "react-router";
+import { useState } from "react";
+import { Link, useNavigate } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import { AlertTriangle, ArrowRight, Bell, CalendarClock, CircleHelp, Lightbulb } from "lucide-react";
-import { Async, Badge, Card, Dot, EmptyState, Money, Notice, PageHeader, ProgressBar, Skeleton, Stat } from "@/components/ui";
+import { Async, Badge, Card, Dot, EmptyState, Money, Notice, PageHeader, ProgressBar, Segmented, Skeleton, Stat } from "@/components/ui";
 import { CashflowChart, ForecastChart, ShareBar } from "@/components/charts";
 import { useAlerts, useBalances, useBudgets, useCashflow, useDisclaimers, useForecast, useGet, useHealth, useHumanize, useInsights, useMonthCategories, useQuestions, useScoped } from "@/api/hooks";
 import { catLabel, fmtDate, fmtMoney, fmtMonth, fmtPct, fmtRelativeDays, parseMoney } from "@/lib/format";
@@ -132,15 +133,32 @@ function SavingsCard() {
   );
 }
 
-function CashflowCard() {
-  const q = useCashflow(6);
+// "all" asks for 50 years: the server lists no month before the first data, so it means "since the beginning".
+/** "2026-02" -> the Transactions page filtered to that month (booking dates, as the cash-flow chart counts them). */
+export const monthTransactionsUrl = (m: string) => {
+  const [y, mo] = m.split("-").map(Number);
+  const last = new Date(Date.UTC(y, mo, 0)).getUTCDate();
+  return `/transactions?date_from=${m}-01&date_to=${m}-${String(last).padStart(2, "0")}`;
+};
+
+const CASHFLOW_RANGES = { "6": 6, "12": 12, "24": 24, all: 600 } as const;
+type CashflowRange = keyof typeof CASHFLOW_RANGES;
+
+export function CashflowCard() {
+  const [range, setRange] = useState<CashflowRange>("6");
+  const q = useCashflow(CASHFLOW_RANGES[range]);
+  const nav = useNavigate();
   const { t } = useTranslation("dashboard");
   return (
-    <Card title={t("cashflow.title")} subtitle={t("cashflow.subtitle")}>
+    <Card
+      title={t("cashflow.title")}
+      subtitle={t("cashflow.subtitle")}
+      action={<Segmented label={t("cashflow.range.label")} value={range} onChange={setRange} options={(Object.keys(CASHFLOW_RANGES) as CashflowRange[]).map((r) => ({ value: r, label: t(`cashflow.range.${r}`) }))} />}
+    >
       <Async q={q} skeleton={<Skeleton className="h-56 w-full" />}>
         {(d) => (
           <>
-            <CashflowChart months={d.household.months} />
+            <CashflowChart months={d.household.months} onMonth={(m) => nav(monthTransactionsUrl(m))} />
             {tServerList(d.coverage.notes, d.coverage.notes_msg).slice(0, 2).map((n) => (
               <p key={n} className="mt-2 text-xs text-faint">{n}</p>
             ))}

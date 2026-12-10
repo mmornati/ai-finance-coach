@@ -4,17 +4,18 @@ import { useInfiniteQuery } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import type { ParseKeys } from "i18next";
 import { Download, Filter, Search, X } from "lucide-react";
-import { Badge, Button, Card, EmptyState, ErrorState, Field, Input, Money, PageHeader, Select, Skeleton, Spinner } from "@/components/ui";
+import { Badge, Button, Card, Disclosure, EmptyState, ErrorState, Field, Input, Money, PageHeader, Select, Skeleton, Spinner } from "@/components/ui";
+import { ShareBar } from "@/components/charts";
 import { CategoryPicker } from "@/components/CategoryPicker";
 import { TxPanel } from "@/components/TxPanel";
 import { useFilters } from "@/api/hooks";
 import i18n from "@/i18n";
 import { api } from "@/lib/api";
 import { useScope } from "@/lib/app";
-import { catLabel, fmtDate, fmtMoney, fmtNumber, getLocale } from "@/lib/format";
+import { catLabel, fmtDate, fmtMoney, fmtNumber, getLocale, parseMoney } from "@/lib/format";
 import { purposeLabel } from "@/i18n/server";
 import { cn, debounce, download } from "@/lib/utils";
-import type { TxItem, TxList } from "@/api/types";
+import type { CategoryTotal, TxItem, TxList } from "@/api/types";
 
 const PAGE = 60;
 const KEYS = ["q", "date_from", "date_to", "account", "owner", "purpose", "category", "group", "merchant", "entity", "amount_min", "amount_max", "direction", "tag", "source", "event", "exclude_transfers", "sort"] as const;
@@ -50,8 +51,9 @@ export default function Transactions() {
     const v = sp.get(k);
     if (v) f[k] = v;
   });
+  f.exclude_transfers ??= "true"; // internal transfers are hidden unless the URL says exclude_transfers=false
   const apiParams = { ...scope, ...f } as Record<string, unknown>; // the person switch applies unless the page filter says otherwise
-  const nFilters = Object.keys(f).filter((k) => !["q", "sort"].includes(k)).length;
+  const nFilters = Object.keys(f).filter((k) => !["q", "sort"].includes(k) && !(k === "exclude_transfers" && f[k] === "true")).length;
 
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(sp);
@@ -184,7 +186,7 @@ export default function Transactions() {
               )}
             </Field>
             <label className="flex min-h-10 items-center gap-2 self-end text-sm">
-              <input type="checkbox" checked={f.exclude_transfers === "true"} onChange={(e) => set({ exclude_transfers: e.target.checked ? "true" : "" })} /> {t("filter.hideTransfers")}
+              <input type="checkbox" checked={f.exclude_transfers === "true"} onChange={(e) => set({ exclude_transfers: e.target.checked ? "" : "false" })} /> {t("filter.hideTransfers")}
             </label>
             <Field label={t("filter.sort")}>
               {(id) => (
@@ -204,11 +206,19 @@ export default function Transactions() {
       )}
 
       {totals && (
-        <div className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm sm:grid-cols-4" aria-live="polite">
+        <div className="mb-3 grid grid-cols-2 gap-x-6 gap-y-1 rounded-xl border border-border bg-surface px-4 py-3 text-sm sm:grid-cols-5" aria-live="polite">
           <div><span className="text-muted">{t("totals.matching")}</span> <b className="num">{fmtNumber(totals.count)}</b></div>
           <div><span className="text-muted">{t("totals.net")}</span> <Money v={totals.sum} signed colored className="font-semibold" /></div>
           <div><span className="text-muted">{t("totals.in")}</span> <Money v={totals.income} colored className="font-semibold" /></div>
           <div><span className="text-muted">{t("totals.out")}</span> <Money v={totals.outflow} colored className="font-semibold" /></div>
+          <div title={t("totals.spentHint")}><span className="text-muted">{t("totals.spent")}</span> <Money v={totals.spending} className="font-semibold" /></div>
+        </div>
+      )}
+      {totals && totals.by_category.length > 1 && (
+        <div className="mb-3">
+          <Disclosure defaultOpen={!!f.date_from} summary={t("byCategory.title")}>
+            <ByCategory rows={totals.by_category} onPick={(c) => set({ category: c, group: "" })} />
+          </Disclosure>
         </div>
       )}
 
@@ -229,6 +239,31 @@ export default function Transactions() {
       <TxPanel txKey={txKey} onClose={() => set({ tx: "" })} />
     </>
   );
+}
+
+/** The filtered set per category, as the server summed it: spending (net of refunds) biggest first, then money in. */
+export function ByCategory({ rows, onPick }: { rows: CategoryTotal[]; onPick: (category: string) => void }) {
+  const { t } = useTranslation("transactions");
+  const spend = rows.filter((r) => (parseMoney(r.sum) ?? 0) < 0);
+  const income = rows.filter((r) => (parseMoney(r.sum) ?? 0) > 0).reverse();
+  const max = Math.max(...rows.map((r) => Math.abs(parseMoney(r.sum) ?? 0)), 1);
+  const list = (label: string, items: CategoryTotal[]) => items.length > 0 && (
+    <div>
+      <h3 className="mb-1 text-xs font-medium text-muted">{label}</h3>
+      <ul aria-label={label} className="grid gap-1">
+        {items.map((r) => (
+          <li key={r.category}>
+            <button type="button" onClick={() => onPick(r.category)} className="grid w-full grid-cols-[1fr_auto] items-center gap-x-3 rounded-lg px-2 py-1.5 text-left hover:bg-surface-2">
+              <span className="text-sm font-medium">{catLabel(r.category)} <span className="text-xs font-normal text-faint">{t("byCategory.count", { count: r.count })}</span></span>
+              <Money v={r.sum} colored className="text-sm font-semibold" />
+              <span className="col-span-2"><ShareBar value={Math.abs(parseMoney(r.sum) ?? 0)} max={max} /></span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+  return <div className="grid gap-4 md:grid-cols-2">{list(t("byCategory.spending"), spend)}{list(t("byCategory.moneyIn"), income)}</div>;
 }
 
 export function TxTable({ items, onOpen, personName }: { items: TxItem[]; onOpen: (key: string) => void; personName?: (id: string) => string }) {

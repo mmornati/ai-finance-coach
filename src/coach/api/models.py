@@ -67,11 +67,19 @@ class TxOut(BaseModel):
     person: Optional[str] = None            # E14-3: the household member it is attributed to (an id), 'joint', or None
 
 
+class CategoryTotal(BaseModel):
+    category: str
+    count: int
+    sum: Money
+
+
 class TxTotals(BaseModel):
     count: int
     sum: Money
     income: Money
     outflow: Money
+    spending: Money                     # the cash flow's spending: net of refunds, no transfers / income / savings
+    by_category: list[CategoryTotal]
 
 
 class TxList(Page):

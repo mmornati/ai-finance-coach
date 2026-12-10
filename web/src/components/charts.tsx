@@ -80,7 +80,7 @@ function TipBox({ title, rows, note }: { title: string; rows: { color?: string; 
 }
 
 /* ------------------------------------------------------------------ cash flow: income vs spending per month */
-export function CashflowChart({ months }: { months: MonthFlow[] }) {
+export function CashflowChart({ months, onMonth }: { months: MonthFlow[]; onMonth?: (month: string) => void }) {
   const { t } = useTranslation();
   const data = months.map((m) => ({ ...m, key: m.month, income_n: n(m.income), spending_n: n(m.spending), saved_n: n(m.saved) }));
   return (
@@ -97,7 +97,7 @@ export function CashflowChart({ months }: { months: MonthFlow[] }) {
     >
       <div style={{ height: 220 }} role="img" aria-label={t("charts.cashflow.aria")}>
         <ResponsiveContainer width="100%" height="100%">
-          <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2} barCategoryGap="22%">
+          <BarChart data={data} margin={{ top: 8, right: 4, left: 0, bottom: 0 }} barGap={2} barCategoryGap="22%" onClick={onMonth && ((s: any) => s?.activeLabel && onMonth(String(s.activeLabel)))} style={onMonth ? { cursor: "pointer" } : undefined}>
             <CartesianGrid vertical={false} stroke="var(--grid)" />
             <XAxis dataKey="key" tickFormatter={(k) => fmtMonth(k)} {...AXIS} axisLine={{ stroke: "var(--grid)" }} />
             <YAxis tickFormatter={(v) => fmtMoney(v, { compact: true, round: true })} width={52} {...AXIS} axisLine={false} />

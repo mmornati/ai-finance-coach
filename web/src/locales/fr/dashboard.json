@@ -41,7 +41,8 @@
   },
   "cashflow": {
     "title": "Flux de trésorerie",
-    "subtitle": "Revenus et dépenses par mois ; les barres plus claires sont les mois que tous les comptes ne couvrent pas entièrement"
+    "subtitle": "Revenus et dépenses par mois ; les barres plus claires sont les mois que tous les comptes ne couvrent pas entièrement. Cliquez sur un mois pour voir ses transactions",
+    "range": { "label": "Période", "6": "6 mois", "12": "12 mois", "24": "2 ans", "all": "Tout" }
   },
   "forecast": {
     "title": "90 prochains jours",

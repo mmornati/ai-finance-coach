@@ -36,7 +36,8 @@
   },
   "cashflow": {
     "title": "Cash flow",
-    "subtitle": "Income and spending per month; lighter bars are months not fully covered by every account"
+    "subtitle": "Income and spending per month; lighter bars are months not fully covered by every account. Click a month to see its transactions",
+    "range": { "label": "Period", "6": "6 mo", "12": "12 mo", "24": "2 yrs", "all": "All" }
   },
   "forecast": {
     "title": "Next 90 days",

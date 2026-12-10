@@ -286,9 +286,9 @@
     "keptByTransferLink_many": "{{count}} transactions gardent leur catégorie à cause d'un virement interne lié",
     "keptByTransferLink_one": "{{count}} transaction garde sa catégorie à cause d'un virement interne lié",
     "keptByTransferLink_other": "{{count}} transactions gardent leur catégorie à cause d'un virement interne lié",
-    "keptByTypeRule_many": "{{count}} transactions gardent leur catégorie à cause d'une règle sur le type d'opération (carte, prélèvement…)",
-    "keptByTypeRule_one": "{{count}} transaction garde sa catégorie à cause d'une règle sur le type d'opération (carte, prélèvement…)",
-    "keptByTypeRule_other": "{{count}} transactions gardent leur catégorie à cause d'une règle sur le type d'opération (carte, prélèvement…)",
+    "keptByTypeRule_many": "{{count}} transactions gardent leur catégorie à cause d'une règle sur le type d'opération (carte, prélèvement, virement…) : pour les changer quand même, choisissez « Mémoriser avec une annotation »",
+    "keptByTypeRule_one": "{{count}} transaction garde sa catégorie à cause d'une règle sur le type d'opération (carte, prélèvement, virement…) : pour les changer quand même, choisissez « Mémoriser avec une annotation »",
+    "keptByTypeRule_other": "{{count}} transactions gardent leur catégorie à cause d'une règle sur le type d'opération (carte, prélèvement, virement…) : pour les changer quand même, choisissez « Mémoriser avec une annotation »",
     "splitKeeps": "Une transaction ventilée garde ses parts : supprimez la ventilation pour utiliser cette catégorie."
   },
   "coverage": {

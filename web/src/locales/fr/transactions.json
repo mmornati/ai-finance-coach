@@ -44,7 +44,9 @@
     "matching": "Correspondantes",
     "net": "Solde",
     "in": "Entrées",
-    "out": "Sorties"
+    "out": "Sorties",
+    "spent": "Dépensé",
+    "spentHint": "Dépenses moins les remboursements : virements, revenus et épargne exclus"
   },
   "emptyTitle": "Aucune transaction ne correspond",
   "emptyBody": "Essayez de retirer un filtre.",
@@ -55,5 +57,13 @@
     "transfer": "virement",
     "attributedTo": "Attribuée à",
     "split": "ventilée"
+  },
+  "byCategory": {
+    "title": "Par catégorie",
+    "spending": "Dépenses",
+    "moneyIn": "Entrées",
+    "count_one": "{{count}} opération",
+    "count_many": "{{count}} opérations",
+    "count_other": "{{count}} opérations"
   }
 }

@@ -16,7 +16,7 @@ router = APIRouter(tags=["analytics"])
 
 
 @router.get("/analytics/cashflow", summary="Income, spending, saved, debt service and savings rate per month")
-def cashflow(months: int = Query(6, ge=1, le=36), include_current: bool = True, by: Optional[str] = Query(None, pattern="^(owner|purpose|all)$"),
+def cashflow(months: int = Query(6, ge=1, le=600), include_current: bool = True, by: Optional[str] = Query(None, pattern="^(owner|purpose|all)$"),
              sp: ScopeParams = Depends(), snap: Snapshot = Depends(get_member_snapshot)):
     ds = snap.ds
     d = cashflow_mod.cashflow(ds, sp.scope(ds), months=months, include_current=include_current).to_dict()
