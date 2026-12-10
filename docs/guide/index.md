@@ -101,7 +101,7 @@ through an HTTPS proxy such as Tailscale, never the open internet.
 - No CDN, no external font, no analytics, no telemetry: everything is bundled, and the Content Security Policy forbids anything else.
 - The app listens on `127.0.0.1` only, unless you explicitly allow a remote host behind an HTTPS proxy.
 - The frontend holds no business logic: it formats what the analytics computed.
-- Memory changes that the coach suggests are **proposals**. The page shows them; you accept them yourself in a terminal.
+- Memory changes that the coach suggests are **proposals**. The page shows them; you accept them yourself.
 
 ## The pages
 

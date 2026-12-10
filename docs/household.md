@@ -133,7 +133,7 @@ Security (unchanged: one-time link in the URL fragment, single use, 2 minutes, H
   allow-list (`CHILD_ALLOWED`: the session, the sign-out, the taxonomy and `/me`, `/me/summary`, `/me/transactions`, `/me/preferences`), whatever the endpoint, the method or whether it exists. A new
   endpoint is closed to a child until someone adds it to that list on purpose. The `/me/*` endpoints take the member from the login, never from a parameter; the snapshot dependency also forces
   a child's member (a second line of defence). `tests/test_api_household.py` calls every route of the application as a child and expects 403 on all but the eight allowed.
-* accepting, rejecting and reverting memory proposals stay terminal-only: no web endpoint does it, for any role. Logins cannot be created, promoted or enabled from the web app.
+* accepting and rejecting a memory proposal: any adult login, in the web app (`POST /proposals/{id}/accept|reject`, recorded as `ui:<login>`) or in a terminal; a child login is denied by default. Reverting stays terminal-only. Logins cannot be created, promoted or enabled from the web app.
 * **audit**: every change made through the web app by a login is recorded in `audit_log` (method, endpoint, status, login: never a payload; previews are not changes), and the memory history
   carries `Source: ui:<login>` for every memory write made from the web app (`coach users audit`, the Household page, `coach memory history`).
 * **preferences** are per login (`locale`, `theme`, `default_member`, `landing`; a whitelist, a child cannot set a default member), stored in the database and applied at sign-in.

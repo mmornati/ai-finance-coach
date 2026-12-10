@@ -212,7 +212,7 @@ export interface Questions { questions: Question[]; counts: Record<string, numbe
 export interface Member { id: string; name: string; role: "adult" | "child"; birth_year: number | null; aliases: string[] }
 export interface Proposal {
   id: string; accept_command: string; status: string; created: string; file: string; reason: string; source: string; sealed: boolean; applicable: boolean; error: string | null;
-  diff: string; changes: { op: string; path: string | null; old: unknown; new: unknown; snippet?: string | null; suspicious?: boolean; conflicts_with?: unknown }[]; suspicious_paths: string[];
+  diff: string; changes: { op: string; path: string | null; old: unknown; new: unknown; snippet?: string | null; suspicious?: boolean; conflicts_with?: unknown }[]; suspicious_paths: string[]; stale: boolean;
 }
 export interface MemoryOverview { files: string[]; history_enabled: boolean; counts: Record<string, number>; check: { errors: number; warnings: number; info: number; by_code: Record<string, number> } }
 export interface CheckIssue { level: "error" | "warning" | "info"; code: string; file: string; path: string; message: string; message_msg?: ServerMsg | null; line?: number }

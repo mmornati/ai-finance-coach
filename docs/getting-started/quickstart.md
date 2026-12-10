@@ -96,8 +96,7 @@ Your browser opens on a one-time login link (`http://127.0.0.1:8765/login#t=...`
 - **Review**: confirm or fix the merchants the coach was least sure about. Your answers become permanent memory.
 - **Budgets**: set a few, or start from the suggested ones.
 - **Ask the coach**: "How did last month compare with a usual month?"
-- **Memory > Proposals**: anything the coach suggested. You accept a proposal yourself, in a terminal:
-  `coach memory accept <id>`.
+- **Memory > Proposals**: anything the coach suggested. You read the diff and accept it yourself.
 
 ## 6. Turn on the daily job (optional)
 

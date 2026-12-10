@@ -376,6 +376,18 @@ def test_the_audit_records_who_changed_what_and_the_memory_history_the_login(own
     assert owner.get("/household/users").json()["users"][0]["id"] == "mia-kid" or owner.get("/household/users").json()["users"]
 
 
+def test_an_adult_login_accepts_a_proposal_and_a_child_cannot(hh, papa, mia):
+    from coach.memory import proposals as prop_mod
+    store = MemoryStore(hh[1].memory_dir, history=True)
+    ops = [{"op": "create", "value": {"budgets": []}}, {"op": "append", "path": "budgets", "value": {"id": "pb", "category": "food.restaurants", "monthly": 5}}]
+    p = prop_mod.create(store, "budgets.yaml", ops, "a budget", "coach-llm")
+    r = mia.client.post(api(f"/proposals/{p.id}/accept"), json={}, headers={"X-CSRF-Token": mia.csrf})
+    assert r.status_code == 403 and not (hh[1].memory_dir / "budgets.yaml").exists()
+    r = papa.client.post(api(f"/proposals/{p.id}/accept"), json={}, headers={"X-CSRF-Token": papa.csrf})
+    assert r.status_code == 200
+    assert papa.get("/memory/history", limit=1).json()["changes"][0]["source"] == "ui:papa"
+
+
 # ---------------------------------------------------------------- the CLI door of a person's link
 
 def test_ui_login_link_user_option_prints_a_link_that_opens_that_person(hh, capsys, monkeypatch):

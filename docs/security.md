@@ -89,7 +89,8 @@ that every export archive is encrypted.
 
 The file is the user's; the agent does not edit it. It denies (by pattern on the command or the path):
 
-* **Memory integrity**: accepting proposals (`memory accept`, `proposals.accept`), purging history, any edit of `memory/**`, reading or touching
+* **Memory integrity**: accepting proposals (`memory accept`, `proposals.accept`; the web app's Accept button is for the human, and the agent
+  cannot reach the app: see *Driving the web app* below), purging history, any edit of `memory/**`, reading or touching
   `.proposals` and `.history.git`, and the proposal key. Rejecting and reverting need a confirmation (ask).
 * **The web app's secrets and state**: reading or editing `ui-session.key`, `ui-state.json`, `ui-login.json`, `ui-revoked.json`, editing `data/**`,
   and the classes of command that would reach the app.

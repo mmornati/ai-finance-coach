@@ -106,7 +106,9 @@
         "busy": "Diversi suggerimenti sono già in corso: attendi che uno finisca.",
         "decided_by_rule": "Una regola di classificazione decide già questo esercente."
       }
-    }
+    },
+    "peopleOnly": "Solo le controparti che potrebbero essere persone.",
+    "showAll": "Mostra tutti i commercianti"
   },
   "add": {
     "title": "Aggiungi una categoria",

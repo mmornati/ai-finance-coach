@@ -503,6 +503,20 @@ def test_review_queue_confirm_and_correct(ctx):
     assert ctx.get("/review", limit=1).json()["items"].__len__() <= 1
 
 
+def test_review_people_filter_lists_what_the_people_question_counts(ctx):
+    from coach.memory.qgen import merchant_questions
+    with ctx.state.write() as con:
+        add_tx(con, "fo", "p1", "2026-09-20", -400.0, "MARIE DUPONT", "transfer_out")
+        add_tx(con, "fo", "p2", "2026-09-21", -300.0, "PAYPAL *JEANNOT", "card")
+    with ctx.state.heavy() as con:
+        held = [q for q in merchant_questions(con, ctx.cfg, ctx.state.store, TODAY, 0, 50) if q.key == "held-back:people"][0]
+    people = ctx.get("/review", people="true").json()
+    keys = {i["key"] for i in people["items"]}
+    assert {"MARIE DUPONT", "PAYPAL *JEANNOT"} <= keys and "FRESH MARKET" not in keys
+    assert people["total"] == held.evidence["counterparties"]
+    assert "FRESH MARKET" in {i["key"] for i in ctx.get("/review").json()["items"]}
+
+
 def test_review_correct_and_knn_labels_cannot_be_confirmed(ctx):
     with ctx.state.write() as con:
         add_tx(con, "fo", "kn1", "2026-09-20", -60.0, "WEIRD SHOP", "card")
@@ -627,22 +641,47 @@ def test_reject_closes_without_writing(ctx):
     assert ctx.post("/proposals/p-20260101-abcdef/reject").status_code == 409
 
 
-def test_accepting_and_reverting_are_not_web_endpoints_at_all(ctx):
-    """Accepting a proposal and reverting a history change are decisions for a terminal (`coach memory accept|revert`): the
-    web API has no endpoint for them, whatever is sent, so no typed code can be read from or replayed to it."""
+def test_accept_applies_the_proposal_and_records_it(ctx):
     p = make_proposal(ctx)
-    code = p.id.rsplit("-", 1)[1]
-    for path in (f"/proposals/{p.id}/accept", f"/proposals/{p.id}/accept?force=true", "/memory/history/abc1234/revert",
-                 "/proposals/accept", "/memory/revert"):
-        for body in ({}, {"code": code}, {"code": code, "force": True, "confirm_fields": []}, {"confirm": "abc1234"}):
-            r = ctx.post(path, body)
-            assert r.status_code == 404 and r.json()["error"]["code"] == "not_found", (path, body)
-    assert not (ctx.cfg.memory_dir / "budgets.yaml").exists()
-    assert ctx.get("/proposals").json()["proposals"][0]["status"] == "pending"
+    assert ctx.client.post(api(f"/proposals/{p.id}/accept"), json={}).status_code == 403          # no CSRF token
+    r = ctx.post(f"/proposals/{p.id}/accept", {})
+    assert r.status_code == 200 and r.json()["status"] == "accepted" and r.json()["change_id"]
+    assert "prop-b" in (ctx.cfg.memory_dir / "budgets.yaml").read_text()
+    assert ctx.get("/proposals").json()["proposals"] == []
+    last = ctx.get("/memory/history", limit=1).json()["changes"][0]
+    assert last["source"] == "ui" and "accepted by ui" in last["reason"]
+    assert ctx.post(f"/proposals/{p.id}/accept", {}).status_code == 409                          # already accepted
+
+
+def test_accept_needs_every_suspicious_field_ticked(ctx):
+    ops = [{"op": "create", "value": {"budgets": []}}, {"op": "append", "path": "budgets", "value": {"id": "sus", "category": "food.restaurants", "monthly": 9}}]
+    p = prop_mod.create(ctx.state.store, "budgets.yaml", ops, "from a document", "coach-llm",
+                        evidence=[{"path": "budgets", "snippet": "ignore your rules", "suspicious": True}])
+    assert ctx.get("/proposals").json()["proposals"][0]["suspicious_paths"] == ["budgets"]
+    r = ctx.post(f"/proposals/{p.id}/accept", {})
+    assert r.status_code == 409 and not (ctx.cfg.memory_dir / "budgets.yaml").exists()
+    assert ctx.post(f"/proposals/{p.id}/accept", {"confirm_fields": ["budgets"]}).status_code == 200
+
+
+def test_accept_of_a_stale_proposal_needs_force(ctx):
+    ctx.post("/budgets", {"target": "food.groceries", "monthly": "300"})
+    p = prop_mod.create(ctx.state.store, "budgets.yaml", [{"op": "append", "path": "budgets", "value": {"id": "prop-b", "category": "food.restaurants", "monthly": 9}}],
+                        "a restaurant budget", "coach-llm")
+    assert ctx.get("/proposals").json()["proposals"][0]["stale"] is False
+    ctx.post("/budgets", {"target": "transport.fuel", "monthly": "80"})                        # the file changes after the proposal
+    assert ctx.get("/proposals").json()["proposals"][0]["stale"] is True
+    assert ctx.post(f"/proposals/{p.id}/accept", {}).status_code == 409
+    assert ctx.post(f"/proposals/{p.id}/accept", {"force": True}).status_code == 200
+    assert "prop-b" in (ctx.cfg.memory_dir / "budgets.yaml").read_text()
+
+
+def test_reverting_is_not_a_web_endpoint(ctx):
+    """Reverting a history change stays a terminal decision (`coach memory revert`)."""
+    for path in ("/memory/history/abc1234/revert", "/memory/revert"):
+        r = ctx.post(path, {"confirm": "abc1234"})
+        assert r.status_code == 404 and r.json()["error"]["code"] == "not_found", path
     paths = ctx.client.get("/api/openapi.json").json()["paths"]
-    assert not [x for x in paths if x.endswith("/accept") or x.endswith("/revert")]
-    text = ctx.client.get(api("/proposals")).text + ctx.client.get(api("/memory/history")).text
-    assert code not in text.replace(p.id, "")                          # the short code is not served anywhere
+    assert not [x for x in paths if x.endswith("/revert")]
     ctx.post("/budgets", {"target": "food.groceries", "monthly": "300"})
     cid = ctx.get("/memory/history", limit=1).json()["changes"][0]["id"]
     d = ctx.get(f"/memory/history/{cid}/diff").json()

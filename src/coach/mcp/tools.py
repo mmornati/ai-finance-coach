@@ -5,7 +5,7 @@ Design rules (each one tested):
 * Every analytics tool wraps :func:`coach.analytics.api.redacted_registry` - the pseudonymised, hashed, scrubbed view.
   Nothing here reads a raw transaction row into an output.
 * Read-only, except three narrow writes that cannot change the household's facts: ``memory_propose`` and ``questions_propose``
-  (each creates a sealed PROPOSAL the user must accept in a terminal) and ``add_insight`` (stores a traceable finding). No tool
+  (each creates a sealed PROPOSAL the user must accept themselves) and ``add_insight`` (stores a traceable finding). No tool
   accepts, rejects or reverts a proposal, syncs a bank, edits memory, calls the network or returns a secret, a path, a uid or an
   IBAN. The E7 skills' tools (``monthly_review``, ``what_if``, ... see ``coach.skills.tools``) are part of the catalogue.
 * Every output goes through :mod:`coach.mcp.guard`: free text is truncated and wrapped as ``{"untrusted_text": ...}``,
@@ -560,7 +560,7 @@ def _propose(s: ToolSession, a: dict):
             "suspicious_session": s.suspicious,
             "accept_command": f"uv run coach memory accept {pr.id}",
             "next": ("The change is NOT applied. Tell the user the proposal id and that they can review it in the web app "
-                     "(Memory > Proposals) or in a terminal, and accept it with the command above. You cannot accept, reject or "
+                     "(Memory > Proposals, Accept button) or with the command above. You cannot accept, reject or "
                      "revert proposals." + (" The session saw instruction-like text, so each field will need a separate "
                                             "confirmation." if s.suspicious else ""))}
 

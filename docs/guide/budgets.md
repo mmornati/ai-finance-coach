@@ -99,7 +99,7 @@ Both live in your household memory and can be edited by hand, from the CLI or fr
 
 - A budget for one person (**Only for**) counts only that person's accounts; the **Household** switch in the top bar narrows the view too.
 - Rollover counts only the months the contributing accounts fully cover.
-- The coach can suggest a budget, but only as a **proposal**: you accept it yourself in a terminal (`uv run coach memory accept <id>`).
+- The coach can suggest a budget, but only as a **proposal**: you accept it yourself under Memory > Proposals.
 
 ## From the terminal
 

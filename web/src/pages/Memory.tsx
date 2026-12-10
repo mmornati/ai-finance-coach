@@ -71,6 +71,12 @@ function QuestionsTab() {
   );
 }
 
+/** The transactions page filtered on the merchant a question is about (a question without one opens the whole list). */
+function txLink(x: Question): string {
+  const merchant = x.question_msg?.params?.merchant;
+  return typeof merchant === "string" && merchant ? `/transactions?${new URLSearchParams({ merchant })}` : "/transactions";
+}
+
 function QuestionCard({ x }: { x: Question }) {
   const { t } = useTranslation("memory");
   useServerText();
@@ -94,7 +100,9 @@ function QuestionCard({ x }: { x: Question }) {
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <Button variant="primary" size="sm" onClick={() => setOpen(true)}>{t("questions.answer")}</Button>
           {target?.startsWith("liabilities/") && <Link to="/wealth" className="text-sm text-accent hover:underline">{t("questions.fillLoan")}</Link>}
-          {target === "categorization.yaml" && <Link to="/transactions" className="text-sm text-accent hover:underline">{t("questions.openTransactions")}</Link>}
+          {target === "categorization.yaml" && (x.question_msg?.code === "question.peopleHeldBack"
+            ? <Link to="/review?people=1" className="text-sm text-accent hover:underline">{t("questions.reviewPeople")}</Link>
+            : <Link to={txLink(x)} className="text-sm text-accent hover:underline">{t("questions.openTransactions")}</Link>)}
           <span className="ml-auto flex items-center gap-1.5"><Input aria-label={t("questions.reason")} placeholder={t("questions.reason")} value={why} onChange={(e) => setWhy(e.target.value)} className="!min-h-8 w-40 !text-[13px]" /><Button size="sm" variant="ghost" busy={dis.isPending} onClick={() => dis.mutate(undefined as never)}><X className="size-3.5" aria-hidden /> {t("questions.dismiss")}</Button></span>
         </div>
       )}
@@ -116,8 +124,8 @@ function ProposalsTab() {
   const [rej, setRej] = useState<Proposal | null>(null);
   return (
     <div className="grid gap-4">
-      <Notice title={t("proposals.terminalTitle")}>
-        <Trans t={t} i18nKey="proposals.terminalBody" components={{ b: <b /> }} />
+      <Notice title={t("proposals.reviewTitle")}>
+        <Trans t={t} i18nKey="proposals.reviewBody" components={{ b: <b /> }} />
       </Notice>
       <Async q={q} skeleton={<Skeleton className="h-48 w-full" />}>
         {(d) => d.proposals.length === 0 ? <Card><EmptyState title={t("proposals.empty")} /></Card> : (
@@ -133,11 +141,7 @@ function ProposalsTab() {
                   <div className="mt-3"><DiffView diff={p.diff} empty={t("proposals.noChange")} /></div>
                   {p.suspicious_paths.length > 0 && <Notice tone="neg" className="mt-2" title={t("proposals.suspiciousTitle")}>{t("proposals.suspiciousBody", { paths: p.suspicious_paths.join(", ") })}</Notice>}
                   {!p.applicable && <Notice tone="warn" className="mt-2">{t("proposals.notApplicable", { error: p.error })}</Notice>}
-                  <div className="mt-3 grid gap-1.5">
-                    <div className="text-xs font-medium text-muted">{t("proposals.toAccept")}</div>
-                    <CopyCommand command={p.accept_command} />
-                  </div>
-                  <div className="mt-3 flex justify-end"><Button variant="ghost" onClick={() => setRej(p)}>{t("proposals.reject")}</Button></div>
+                  <AcceptBar p={p} onReject={() => setRej(p)} />
                 </Card>
               </li>
             ))}
@@ -145,6 +149,25 @@ function ProposalsTab() {
         )}
       </Async>
       {rej && <RejectDialog p={rej} onClose={() => setRej(null)} />}
+    </div>
+  );
+}
+
+function AcceptBar({ p, onReject }: { p: Proposal; onReject: () => void }) {
+  const { t } = useTranslation("memory");
+  const [ticked, setTicked] = useState<string[]>([]);
+  const [force, setForce] = useState(false);
+  const accept = useWrite(() => api.post(`/proposals/${p.id}/accept`, { confirm_fields: ticked, force: p.stale && force }), { success: t("proposals.accepted") });
+  const ready = p.sealed && p.applicable && p.suspicious_paths.every((x) => ticked.includes(x)) && (!p.stale || force);
+  const toggle = (x: string, on: boolean) => setTicked((v) => (on ? [...v, x] : v.filter((y) => y !== x)));
+  return (
+    <div className="mt-3 grid gap-2">
+      {p.suspicious_paths.map((x) => <label key={x} className="flex items-center gap-2 text-sm"><input type="checkbox" checked={ticked.includes(x)} onChange={(e) => toggle(x, e.target.checked)} /> {t("proposals.checkedField", { path: x })}</label>)}
+      {p.stale && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> {t("proposals.staleConfirm", { file: p.file })}</label>}
+      <div className="flex justify-end gap-2">
+        <Button variant="ghost" onClick={onReject}>{t("proposals.reject")}</Button>
+        <Button disabled={!ready} busy={accept.isPending} onClick={() => accept.mutate(undefined as never)}>{t("proposals.accept")}</Button>
+      </div>
     </div>
   );
 }

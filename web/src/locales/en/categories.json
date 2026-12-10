@@ -100,7 +100,9 @@
         "busy": "Several suggestions are already running: wait for one to finish.",
         "decided_by_rule": "A classification rule already decides this merchant."
       }
-    }
+    },
+    "peopleOnly": "Only the counterparties that may be people.",
+    "showAll": "Show all merchants"
   },
   "add": {
     "title": "Add a category",

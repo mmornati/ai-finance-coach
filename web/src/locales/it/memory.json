@@ -42,21 +42,25 @@
     "answerPlaceholder": "La tua risposta, con parole tue",
     "cancel": "Annulla",
     "record": "Registra la risposta",
-    "reopen": "Riapri"
+    "reopen": "Riapri",
+    "reviewPeople": "Rivedi queste controparti"
   },
   "proposals": {
-    "terminalTitle": "L'accettazione si fa nel tuo terminale, di proposito",
-    "terminalBody": "Il coach e l'estrazione dei documenti possono solo proporre modifiche. Non viene scritto nulla finché non sei <b>tu</b> a eseguire, nel tuo terminale, il comando di accettazione mostrato su ogni proposta (mostra lo stesso diff e chiede una conferma digitata). Questa pagina non può accettare al posto tuo, quindi nulla di ciò che arriva a questa pagina può scrivere nella tua memoria.",
     "empty": "Nessuna proposta in attesa",
     "modified": "modificata dopo la creazione: non può essere accettata",
     "source": "fonte: «{{snippet}}»",
     "instructionLike": "testo simile a un'istruzione",
     "noChange": "Nessuna modifica.",
     "suspiciousTitle": "La fonte contiene un testo simile a un'istruzione",
-    "suspiciousBody": "La fonte (un documento, o dati letti dal coach per questa proposta) contiene un testo che sembra un'istruzione. Controlla tu stesso questi campi prima di accettare; ognuno richiede il proprio --confirm-field: {{paths}}.",
+    "suspiciousBody": "La fonte (un documento, o dati letti dal coach per questa proposta) contiene un testo che sembra un'istruzione. Controlla tu stesso questi campi e spunta ciascuno prima di accettare: {{paths}}.",
     "notApplicable": "Non può essere applicata al file nel suo stato attuale: {{error}}",
-    "toAccept": "Per accettare, esegui questo nel tuo terminale:",
-    "reject": "Rifiuta…"
+    "reject": "Rifiuta…",
+    "reviewTitle": "Leggi il diff prima di accettare",
+    "reviewBody": "Il coach e l'estrazione dei documenti possono solo proporre modifiche. Non viene scritto nulla finché non sei <b>tu</b> ad accettare una proposta qui (o con il comando nel tuo terminale). Ogni accettazione viene registrata con il tuo accesso e può essere annullata con `coach memory revert`.",
+    "checkedField": "Ho controllato il campo {{path}}",
+    "staleConfirm": "{{file}} è cambiato dopo questa proposta: il diff qui sopra è aggiornato, accettala comunque",
+    "accept": "Accetta",
+    "accepted": "Proposta accettata"
   },
   "reject": {
     "done": "Proposta rifiutata",

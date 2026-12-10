@@ -31,8 +31,8 @@ describe("translated pages", () => {
     expect(await screen.findByRole("heading", { name: "Commerçants à vérifier" })).toBeInTheDocument();
     expect(await screen.findByText(/2 commerçants dans la file/)).toBeInTheDocument();
     expect(screen.getByText("Peut-être une personne (jamais envoyé à une IA)")).toBeInTheDocument();
-    expect(screen.getByText(/5 transactions/)).toBeInTheDocument();
-    expect(screen.getByText(/1 transaction ·/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "5 transactions" })).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "1 transaction" })).toBeInTheDocument();
     // the server's data (the merchant name) is shown as it is
     expect(screen.getByText("Corner Shop")).toBeInTheDocument();
   });
