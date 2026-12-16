@@ -53,8 +53,8 @@ letter" in the web app (generated locally from a template, with their name and a
 3. DRY RUN first, always: `uv run coach memory doc extract <doc-id> --into contract <contract-id>`. It prints exactly what would be
    sent, redacted (IBAN, names, addresses, long numbers removed). Show it to the user and let them read it.
 4. Only if the user explicitly agrees: `uv run coach memory doc extract <doc-id> --into contract <contract-id> --send`. The result is a
-   PROPOSAL with the source snippet of each field. Tell the user the proposal id; they review it with `uv run coach memory proposals`
-   and accept it THEMSELVES in their own terminal.
+   PROPOSAL with the source snippet of each field. Tell the user the proposal id; they review and accept it THEMSELVES in the web app
+   (Memory > Proposals).
 5. For what the document does not state (renewal, notice, commitment end), ask the user and PROPOSE it: `memory_propose` or
    `uv run coach memory propose <contract-id> <path> <value> --reason "<the user said so>" --source coach`.
 6. Then call `cancellability` again and `uv run coach memory check` (0 errors).

@@ -81,7 +81,7 @@ Everything lives in an encrypted database on your own machine.
 |---|---|
 | **Put a model in the data path** | Sync, de-duplication, recurring payments, forecasts and budgets are plain code. A model labels only the merchants your rules and memory leave open, and writes the coach's words. |
 | **Let a model do arithmetic** | The coach calls read-only tools that return computed, redacted results (<span class="pseudo">adult-1</span>, <span class="pseudo">account-main-1</span>, <span class="pseudo">h_946d99720b</span>), and every claim cites the payments behind it. |
-| **Change your records by itself** | It can only *propose* a change to the household memory. You read the diff and accept it yourself, in a terminal. |
+| **Change your records by itself** | It can only *propose* a change to the household memory. You read the diff and accept it yourself. |
 
 !!! note "Every name, bank, merchant and amount in this documentation is invented"
     The screenshots and screencasts come from the demo household built by `scripts/demo/seed_demo.py`: Anna and Luca Rossi,

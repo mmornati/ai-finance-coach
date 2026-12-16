@@ -49,21 +49,17 @@ a loan field that is missing, an asset with no value. Each question shows its to
 <figure class="shot" markdown>
 ![Two memory proposals with their diff](../assets/screens/memory-proposals-light.webp#only-light){ loading=lazy }
 ![Two memory proposals with their diff](../assets/screens/memory-proposals-dark.webp#only-dark){ loading=lazy }
-<figcaption>Two proposals from the coach: the reason, the field-by-field change, the diff and the command to accept it.</figcaption>
+<figcaption>Two proposals from the coach: the reason, the field-by-field change, and the diff.</figcaption>
 </figure>
 
 A proposal is a change the coach (source `coach-llm`) or a document extraction prepared for you. Each one shows its source, the target file,
 the reason, every field old → new, and the full diff.
 
-!!! warning "Accepting is done in your terminal, on purpose"
-    The page shows the command to copy, for example:
-
-    ```bash
-    uv run coach memory accept p-20261008-572233
-    ```
-
-    Run it in **your own terminal**. It validates the change again against the file as it is now, shows the diff and asks you to type a
-    confirmation. The web app has no way to accept a proposal, so nothing that reaches the page can write into your memory.
+!!! warning "Read the diff before you accept"
+    **Accept** applies the change after validating it again against the file as it is now. When the source contained text that looks like
+    an instruction, tick each flagged field first; when the file changed since the proposal, tick that too. Every accept is recorded with
+    your login and can be undone with `uv run coach memory revert`. A child login cannot accept. The terminal command
+    `uv run coach memory accept <id>` still works.
 
 **Reject…** is available in the page: it asks for confirmation and an optional reason, writes nothing and closes the proposal. A proposal
 made while the coach saw instruction-like text in your data is flagged; accepting it then needs a confirmation for each field.
@@ -94,7 +90,7 @@ annotation") and remove them here.
 earlier one, a loan whose payments do not match, an old asset value (warnings), and notes. "Memory is consistent" is the goal.
 
 **History** lists every write to the memory, whoever made it: you in the app (`ui`), the CLI, or an accepted coach proposal. **View**
-shows the patch. Undoing a change is, like accepting, a terminal command shown on screen (`uv run coach memory revert ...`).
+shows the patch. Undoing a change is a terminal command shown on screen (`uv run coach memory revert ...`).
 
 ## The Set up page
 

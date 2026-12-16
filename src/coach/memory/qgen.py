@@ -95,21 +95,34 @@ def _person_like(key, raw, types, family, first, known, allow):
 
 # ---------------------------------------------------------------- generators
 
-def merchant_questions(con, cfg, store, today, min_stake, limit):
+def _only_transfers(con, key) -> bool:
+    """Every transaction of the merchant is a leg of a linked internal transfer, or funds a settled payment."""
+    return con.execute("""SELECT COUNT(*) FROM tx_enriched e WHERE e.merchant_key=? AND e.tx_key NOT IN
+                          (SELECT out_tx_key FROM transfer_links UNION SELECT in_tx_key FROM transfer_links
+                           UNION SELECT funding_tx_key FROM settlement_links)""",
+                       (key,)).fetchone()[0] == 0
+
+
+def people_rows(con, cfg, rows) -> list:
+    """The review rows that may be people: never named in a question, counted together in the `held-back:people` one
+    (and listed by the review page's people filter, so both show the same counterparties)."""
     from coach.classify.candidates import household_names, known_merchants
-    from coach.classify.commands import review_rows
     family, first = household_names(con)
     known = known_merchants(con)
+    return [r for r in rows if not _only_transfers(con, r["key"]) and (
+        r["reason"] == "held_back_person_like"
+        or _person_like(r["key"], r["raw_example"], r["types"], family, first, known, cfg.llm_allowlist))]
+
+
+def merchant_questions(con, cfg, store, today, min_stake, limit):
+    from coach.classify.commands import review_rows
     rows = review_rows(con, cfg, 0.7, 10**9)
+    people = {r["key"] for r in people_rows(con, cfg, rows)}
     out, held_n, held_total = [], 0, 0.0
-    extra_settle = " UNION SELECT funding_tx_key FROM settlement_links"
     for r in rows:
-        if con.execute(f"""SELECT COUNT(*) FROM tx_enriched e WHERE e.merchant_key=? AND e.tx_key NOT IN
-                          (SELECT out_tx_key FROM transfer_links UNION SELECT in_tx_key FROM transfer_links{extra_settle})""",
-                       (r["key"],)).fetchone()[0] == 0:
-            continue                                  # every transaction is a leg of a linked internal transfer
-        if r["reason"] == "held_back_person_like" or _person_like(r["key"], r["raw_example"], r["types"], family, first, known,
-                                                                   cfg.llm_allowlist):
+        if _only_transfers(con, r["key"]):
+            continue
+        if r["key"] in people:
             held_n += 1
             held_total += r["at_stake"]
             continue

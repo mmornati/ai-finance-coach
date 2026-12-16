@@ -348,13 +348,18 @@ def preview(store: MemoryStore, pid: str) -> Preview:
     p = get(store, pid)
     if p.status != "pending":
         raise ProposalError(f"proposal {pid} is already {p.status}")
-    stale = bool(p.base_sha256) and store.exists(p.file) and \
-        hashlib.sha256(store.read_text(p.file).encode()).hexdigest() != p.base_sha256
+    stale = is_stale(store, p)
     try:
         res = store.edit(p.file, _ops(p.ops), action="preview", dry_run=True, replace_inline_comments=True)
     except MemoryStoreError as e:
         raise ProposalError(f"cannot apply {pid} to {p.file} as it is now: {e}") from e
     return Preview(p, res, is_sealed(p), bool(stale))
+
+
+def is_stale(store: MemoryStore, p: "Proposal") -> bool:
+    """The target file changed since the proposal was made."""
+    return bool(p.base_sha256) and store.exists(p.file) and \
+        hashlib.sha256(store.read_text(p.file).encode()).hexdigest() != p.base_sha256
 
 
 def suspicious_paths(p: "Proposal") -> list[str]:

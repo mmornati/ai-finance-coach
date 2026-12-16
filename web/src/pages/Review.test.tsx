@@ -36,6 +36,26 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals());
 
 describe("review queue page", () => {
+  it("narrows to the counterparties that may be people when the address asks for it, with a way back to all", async () => {
+    renderApp(<Review />, "/review?people=1");
+    expect(await screen.findByText("Fresh Market")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.startsWith("/api/v1/review?"))!.url).toContain("people=true");
+    expect(screen.getByRole("link", { name: "Show all merchants" })).toHaveAttribute("href", "/review");
+  });
+
+  it("links each merchant's transaction count to its transactions", async () => {
+    renderApp(<Review />, "/review");
+    expect(await screen.findByText("Fresh Market")).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "5 transactions" })).toHaveAttribute("href", "/transactions?merchant=FRESH+MARKET");
+  });
+
+  it("shows the whole queue by default", async () => {
+    renderApp(<Review />, "/review");
+    expect(await screen.findByText("Fresh Market")).toBeInTheDocument();
+    expect(calls.find((c) => c.url.startsWith("/api/v1/review?"))!.url).not.toContain("people");
+    expect(screen.queryByRole("link", { name: "Show all merchants" })).not.toBeInTheDocument();
+  });
+
   it("lists merchants by stake with their current label and asks for the queue threshold it shows", async () => {
     renderApp(<Review />);
     expect(await screen.findByText("Fresh Market")).toBeInTheDocument();

@@ -208,12 +208,12 @@ def delete_asset(asset_id: str, dry_run: bool = False, state: AppState = Depends
 def _prop(state: AppState, p) -> dict:
     d = prop_mod.public_dict(state.store, p)
     d["suspicious_paths"] = prop_mod.suspicious_paths(p)
-    # accepting is a human decision made in a terminal (`coach memory accept`): the page shows the exact command
-    d["accept_command"] = f"uv run coach memory accept {p.id}"
+    d["stale"] = d["status"] == "pending" and prop_mod.is_stale(state.store, p)
+    d["accept_command"] = f"uv run coach memory accept {p.id}"         # the terminal way still works
     return jsonable(d)
 
 
-@router.get("/proposals", summary="Memory proposals queued by the coach or by a document extraction (accepted only in a terminal)")
+@router.get("/proposals", summary="Memory proposals queued by the coach or by a document extraction")
 def proposals(status: str = Query("pending", pattern="^(pending|all)$"), state: AppState = Depends(get_state)):
     ps = prop_mod.listing(state.store, status)
     return {"proposals": [_prop(state, p) for p in ps]}
@@ -228,6 +228,21 @@ def reject(pid: str, req: Optional[RejectRequest] = None, state: AppState = Depe
     p = prop_mod.reject(state.store, pid, req.note if req else None)
     state.touch()
     return {"id": p.id, "status": p.status}
+
+
+class AcceptRequest(BaseModel):
+    confirm_fields: list[str] = Field(default_factory=list, max_length=50)   # each flagged (suspicious) field, ticked by the person
+    force: bool = False                                                       # the file changed since: accept the fresh diff anyway
+
+
+@router.post("/proposals/{pid}/accept", summary="Accept a proposal after reading its fresh diff (adult logins only: children are denied by default)")
+def accept(pid: str, req: Optional[AcceptRequest] = None, state: AppState = Depends(get_state)):
+    # ponytail: no second factor; every accept is recorded under the login and can be undone with `coach memory revert`
+    req = req or AcceptRequest()
+    p, res = prop_mod.accept(state.store, pid, confirmed=True, force=req.force, accepted_by=ui_source(),
+                             confirm_fields=req.confirm_fields)
+    state.touch()
+    return {"id": p.id, "status": p.status, "change_id": res.change_id}
 
 
 # ---------------------------------------------------------------- history

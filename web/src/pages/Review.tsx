@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link } from "react-router";
+import { Link, useSearchParams } from "react-router";
 import { Trans, useTranslation } from "react-i18next";
 import type { ParseKeys } from "i18next";
 import { Bot, Check, ListChecks, Sparkles } from "lucide-react";
@@ -20,12 +20,15 @@ const REASON: Record<string, ParseKeys<"categories">> = { low_confidence: "revie
 const AI_ERROR: Record<string, ParseKeys<"categories">> = { person_like: "review.ai.error.person_like", backend_unavailable: "review.ai.error.backend_unavailable", unusable_answer: "review.ai.error.unusable_answer", busy: "review.ai.error.busy", decided_by_rule: "review.ai.error.decided_by_rule" };
 
 export default function Review() {
-  const q = useGet<{ total: number; items: Item[] }>("/review", { limit: 40, max_conf: MAX_CONF });
+  const [sp] = useSearchParams();
+  const people = sp.get("people") === "1";       // the memory question about counterparties that may be people
+  const q = useGet<{ total: number; items: Item[] }>("/review", { limit: 40, max_conf: MAX_CONF, ...(people ? { people: true } : {}) });
   const ai = useGet<AiStatus>("/review/ai", undefined, { staleTime: 60_000 });
   const { t } = useTranslation("categories");
   return (
     <>
       <PageHeader title={t("review.title")} subtitle={t("review.subtitle")} />
+      {people && <p className="mb-3 text-sm text-muted">{t("review.peopleOnly")} <Link to="/review" className="text-accent hover:underline">{t("review.showAll")}</Link></p>}
       <Async q={q} skeleton={<Skeleton className="h-96 w-full" />}>
         {(d) => d.items.length === 0 ? <Card><EmptyState icon={<ListChecks className="size-6" />} title={t("review.emptyTitle")}>{t("review.emptyBody")}</EmptyState></Card> : (
           <div className="grid gap-3">
@@ -60,7 +63,7 @@ function Row({ i, ai }: { i: Item; ai?: AiStatus }) {
       title={<Link to={`/transactions?merchant=${encodeURIComponent(i.key)}`} className="truncate text-[15px] font-semibold hover:underline">{i.name}</Link>}
       badge={<Badge tone={personLike ? "warn" : "neutral"}>{REASON[i.reason] ? t(REASON[i.reason]) : i.reason}</Badge>}
       meta={<>
-        {t("review.transactions", { count: i.n })} · <Trans t={t} i18nKey="review.moved" components={{ amount: <Money v={i.at_stake} round /> }} /> · {i.accounts.join(", ")}
+        <Link to={`/transactions?${new URLSearchParams({ merchant: i.key })}`} className="text-accent hover:underline">{t("review.transactions", { count: i.n })}</Link> · <Trans t={t} i18nKey="review.moved" components={{ amount: <Money v={i.at_stake} round /> }} /> · {i.accounts.join(", ")}
         {i.category && <> · <Trans t={t} i18nKey="review.currently" values={{ category: catLabel(i.category) }} components={{ b: <b className="text-text" /> }} />{i.confidence !== null && t("review.sure", { pct: fmtPct(i.confidence, 0) })}</>}
       </>}
       picker={<CategoryPicker value={cat} onChange={setCat} allowEmpty emptyLabel={t("review.choose")} />}

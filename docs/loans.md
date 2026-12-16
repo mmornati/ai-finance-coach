@@ -53,7 +53,7 @@ never duplicates it.
 * **Contract extraction**: `coach memory doc add contract.pdf --kind loan --for <id>` then `coach memory doc extract <doc> --into liability <id>`
   (dry run first). The extraction field set now covers the first payment date, the term, the variable-rate index / margin / cap, the insurance
   rate and basis, the deferral, the first rent, the excess-km fee and the initial odometer. Every value must be verified against a snippet of the
-  document and becomes a **proposal** the user accepts in a terminal.
+  document and becomes a **proposal** the user accepts (Memory > Proposals, or a terminal).
 
 ### Inference (`infer_loan`, `coach loans infer <id> [--propose]`)
 

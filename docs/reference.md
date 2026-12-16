@@ -530,8 +530,8 @@ uv run coach ui                          # http://127.0.0.1:8765/
   from the read path.
 * Nothing is calculated in the browser and nothing leaves the machine: no CDN, font, analytics or telemetry.
 * Every memory change goes through the memory store (validated, previewed, recorded as `ui` in the history). Accepting a
-  coach proposal and reverting memory are **terminal-only** (`coach memory accept|revert`): the page shows the diff and the
-  command, the API has no endpoint for them.
+  coach proposal is done in the page (adult logins, after reading the diff) or with `coach memory accept`; reverting memory is
+  **terminal-only** (`coach memory revert`).
 * Agents must not call this API (it is for the human at the keyboard).
 * Dev mode with hot reload: `uv run coach ui --dev --no-browser` (prints the login link) and `cd web && pnpm dev` (http://localhost:5173).
 * Try it on realistic data without risk: `uv run coach backup`, `uv run coach restore FILE --to /tmp/scratch`, then run
@@ -558,8 +558,8 @@ uv run coach coach tools --sizes                      # the 28 tools and the siz
   snooze). One question at a time, cancellable, with a timeout; usage logged in `llm_usage`.
 * **Backends**: `claude-code` runs headless `claude -p` on your Claude subscription (personal, low-frequency use: for automation
   or sharing use an API key); `anthropic-api` uses your API key with prompt caching; `ollama` and `openai-compatible` (OpenRouter, Eden AI ...) need a model with tool support.
-* **Proposals**: the coach's `memory_propose` (and `questions_propose`) creates a sealed proposal (source `coach-llm`); review it in
-  the web app and accept it yourself in a terminal. A session that saw instruction-like text in your data marks its proposals so
+* **Proposals**: the coach's `memory_propose` (and `questions_propose`) creates a sealed proposal (source `coach-llm`); review and accept it
+  yourself in the web app (or with `coach memory accept`). A session that saw instruction-like text in your data marks its proposals so
   that each field needs its own confirmation.
 
 ## Coach skills (E7)

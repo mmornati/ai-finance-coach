@@ -24,8 +24,14 @@ def queue(state: AppState, max_conf: float) -> list:
 
 
 @router.get("/review", summary="Merchants to review: low-confidence, uncategorized or not labelled, by money at stake")
-def review(limit: int = Query(40, ge=1, le=200), max_conf: float = Query(0.7, ge=0, le=1), state: AppState = Depends(get_state)):
+def review(limit: int = Query(40, ge=1, le=200), max_conf: float = Query(0.7, ge=0, le=1),
+           people: bool = Query(False, description="only the counterparties that may be people (the memory question's group)"),
+           state: AppState = Depends(get_state)):
     rows = queue(state, max_conf)
+    if people:
+        from coach.memory.qgen import people_rows
+        with state.heavy() as con:
+            rows = people_rows(con, state.cfg, rows)
     shown = rows[:limit]
     return {"total": len(rows), "items": [{
         "key": r["key"], "name": r["name"] or r["key"], "category": r["category"], "confidence": r["confidence"], "source": r["source"],

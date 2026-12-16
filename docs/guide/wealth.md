@@ -106,7 +106,7 @@ advice; the app names no lender or insurer.
 
 When some loan terms are missing, the app can work them out from the instalments seen in the bank data (annuity maths), with a
 confidence level. These values are **never written** to your memory: **Queue as a memory proposal** creates a proposal that you check
-against the contract and accept yourself in a terminal.
+against the contract and accept yourself under Memory > Proposals.
 
 ### End of contract (leases)
 

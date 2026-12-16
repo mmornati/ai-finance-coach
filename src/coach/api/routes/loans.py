@@ -3,7 +3,7 @@
 Reads are computed from the snapshot (schedule, linked payments, alerts, suggestions inferred from the payments, lease view). The scenario
 endpoint is a calculator: it writes nothing unless ``save`` is true (an insight row). The odometer endpoint writes the memory through the
 store (source ``ui``, validated, ``dry_run=true`` previews). Inferred values are never written: ``infer/propose`` queues a memory PROPOSAL
-that the user accepts in a terminal.
+that the user accepts (web app or terminal).
 """
 from __future__ import annotations
 
@@ -126,7 +126,7 @@ class InferProposeRequest(BaseModel):
     min_confidence: Literal["low", "medium", "high"] = "medium"
 
 
-@router.post("/loans/{loan_id}/infer/propose", summary="Queue the terms inferred from the bank payments as a memory PROPOSAL (accepted in a terminal)")
+@router.post("/loans/{loan_id}/infer/propose", summary="Queue the terms inferred from the bank payments as a memory PROPOSAL (accepted by the user)")
 def loan_infer_propose(loan_id: str, req: InferProposeRequest, snap: Snapshot = Depends(get_snapshot), state: AppState = Depends(get_state)):
     rel, lb = _find(snap, loan_id)
     ds = snap.ds

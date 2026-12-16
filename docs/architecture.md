@@ -31,7 +31,7 @@ How the pieces fit, where data flows, and where the trust boundaries are. Comman
         ▲                                                          ▼
         │ proposals (sealed)                    mcp/  finance MCP server: read tools + proposal tools, redaction, injection guard, privacy assertion
         │                                                          │ stdio
-        └─────────────  you accept (terminal)  ◄────  agent/  coach runtime: claude -p │ Anthropic API │ Ollama · prompts · digests · insights
+        └─────────────  you accept (app/CLI)  ◄────  agent/  coach runtime: claude -p │ Anthropic API │ Ollama · prompts · digests · insights
                                                                    │
                                   api/ (FastAPI, 127.0.0.1) + web/ (React SPA) · cli.py · schedule (launchd | loop) · notify / alerts channels
 ```

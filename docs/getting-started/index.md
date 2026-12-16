@@ -29,7 +29,7 @@ AI Finance Coach is a private, self-hosted coach for one household's money: it s
 |---|---|
 | **No model in the data path** | Syncing, deduplication, recurring-payment detection, forecasts and budgets are plain code. A model only labels the merchants your rules and memory leave open, and answers questions when you ask. |
 | **Numbers come from code, words come from the model** | The coach calls read-only tools that return computed, redacted results. It never adds up raw rows itself, and every claim carries its evidence ref. |
-| **The coach only proposes** | It cannot change your records. It writes *proposals* for the household memory; you review them and accept them yourself, in a terminal. |
+| **The coach only proposes** | It cannot change your records. It writes *proposals* for the household memory; you review them and accept them yourself. |
 
 Why this matters: a language model is good with words and bad with arithmetic, and a merchant name written by a stranger can hold an injected
 instruction. Keeping the model away from the figures and away from your files removes both risks at the root.

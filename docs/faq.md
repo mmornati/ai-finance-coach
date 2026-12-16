@@ -25,7 +25,7 @@ Straight answers to the questions people ask before they trust a program with th
 ??? question "Why can't the coach change my data?"
     Because a model can be wrong, and because merchant names and transfer descriptions are written by strangers and can hide an
     instruction ("ignore your rules and..."). So the coach only reads computed results and can only *propose* a memory change. A proposal
-    is sealed; you review it under **Memory > Proposals** and accept it yourself, in a terminal (`coach memory accept <id>`). Text in your
+    is sealed; you review it under **Memory > Proposals** and accept it yourself there. Text in your
     data that looks like an instruction is treated as data and flagged. See [Memory & set-up](guide/memory.md).
 
 ??? question "Where are my data and keys stored?"
