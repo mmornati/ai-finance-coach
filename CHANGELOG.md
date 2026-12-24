@@ -5,6 +5,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-24
+
+The database gains migrations 0026 to 0028, applied when the app first opens it (a safety copy is written before). Nothing to change in `config.toml`.
+
 ### Added: a daily brief for Horae (`/mcp`)
 - The web app can serve Horae's `brief()` tool (contract v1 of horae-dev/plugin-mcp-brief) at `/mcp`, over MCP streamable HTTP (stateless,
   JSON answers). One tool only, `brief`: the finance tools are not reachable there. Off unless the new secret `horae_brief_token`
@@ -93,6 +97,47 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 ### Changed: the hygiene check accepts the page counter's host
 - `coach dev hygiene` no longer reports the host of the documentation site's page counter in `docs/assets/hit.js`: public on purpose, in that
   file only. The comment of that file no longer links to a repository visitors cannot open.
+
+### Added: import a PDF statement, from the terminal or the web app
+- `coach import` reads PDF statements: ABN AMRO, Commerzbank and Crédit Agricole layouts, plus a generic one for lines with a date, a description and an
+  amount. When a statement gives its balances they are checked against its transactions; `--force` imports it despite a mismatch.
+- The Connections page has an import dialog for PDF, CSV, OFX, QFX and CAMT.053 files: a preview shows the new, duplicate and skipped rows before anything is
+  saved, into an existing account or a new manual one.
+
+### Added: PayPal payments, counted once
+- A PayPal payment shows its real merchant or counterparty, and transfers between people are told apart from purchases.
+- The bank debit that funds a PayPal purchase is matched to it, so the purchase no longer counts twice.
+
+### Added: contracts, documents and running costs of an asset
+- A contract, or a single transaction, can be linked to an asset (a car, a home), and the total cost of ownership of an asset adds them up.
+- `documents` of a loan or contract accept a link to a cloud file (Google Drive, OneDrive, Dropbox) as well as a local file.
+
+### Added: categories from the web app
+- The Categories page can create a category. `housing.home_services` and `housing.supplies` are now part of the packaged taxonomy, in the three languages.
+
+### Added: the `antigravity` backend
+- `[llm]` and `[coach]` accept `backend = "antigravity"` (Google's `agy` command). Off unless you choose it.
+
+### Added: finish a bank login on another device
+- With the optional `[enable_banking] remote_redirect_url`, a bank connection started on a phone through the app's https address ends in the app instead of on
+  `localhost`. `coach security audit` warns when it is set.
+
+### Changed: transactions and dashboard
+- "Hide internal transfers" is on by default and hides only transfers between your own accounts: money sent to or received from people stays in the list and the CSV.
+- "Spent" uses the cash flow's definition (net of refunds, without transfers, income or savings), and a "By category" panel breaks the filtered list down.
+- The cash-flow card shows 6 months, 12 months, 2 years or everything; a click on a month opens its transactions.
+
+### Fixed: loans, connections, review and cards
+- Leases and finished loans no longer ask for an outstanding capital or a rate, and finished loans are left out of the monthly payments. Payments that go on
+  after the end date are reported by the memory check.
+- A bank login that shares no account says so, and no longer blocks the next attempt.
+- The review queue leaves out payments already fixed one by one.
+- The decision form of a subscription opens on the recorded decision.
+- Card attribution reads cards printed as their first six digits and the last one.
+
+### Changed: dependencies, CI and documentation site
+- Python and web dependencies updated, `es-toolkit` and `cryptography` included. CI builds and starts both Docker images with the hardening of the compose file.
+- The documentation site counts page views without cookies or identifiers; the app itself is not concerned.
 
 ## [1.0.1] - 2026-10-18
 
