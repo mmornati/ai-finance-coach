@@ -559,19 +559,20 @@ def test_ended_series_are_not_reported_and_a_change_can_be_dismissed(cfg, capsys
     assert pricechanges.price_changes(ds, dismissed=frozenset({c.id}), include_dismissed=True).changes[0].dismissed is True
     # through the CLI: stored in price_change_dismissals
     con = make_world(cfg)
-    for i, a in enumerate([10.0] * 3 + [12.5] * 3):
-        add_tx(con, "fo", f"pc{i}", add_months(D("2026-06-05"), i).isoformat(), -a, "PRICEBOX", "card")
+    first = add_months(dt.date.today() - dt.timedelta(days=15), -5)      # dismiss-change has no --as-of: the series must be live today
+    for i, a in enumerate([40.0] * 3 + [50.0] * 3):                       # far from STREAMBOX (12.99), or it is taken for a renamed payer
+        add_tx(con, "fo", f"pc{i}", add_months(first, i).isoformat(), -a, "PRICEBOX", "card")
     con.execute("INSERT OR REPLACE INTO merchants VALUES ('PRICEBOX','Pricebox','subscriptions.video_streaming',1,0,'user','x','t')")
     con.commit()
-    run(cfg, "recurring", "changes", "--as-of", "2026-12-20")
+    run(cfg, "recurring", "changes")
     out = capsys.readouterr().out
     cid = re.search(r"(chg_[0-9a-f]{10})", out).group(1)
     run(cfg, "recurring", "dismiss-change", cid)
     capsys.readouterr()
     assert con.execute("SELECT COUNT(*) FROM price_change_dismissals").fetchone()[0] == 1
-    run(cfg, "recurring", "changes", "--as-of", "2026-12-20")
+    run(cfg, "recurring", "changes")
     assert cid not in capsys.readouterr().out
-    run(cfg, "recurring", "changes", "--as-of", "2026-12-20", "--all")
+    run(cfg, "recurring", "changes", "--all")
     assert cid in capsys.readouterr().out
     with pytest.raises(SystemExit):
         run(cfg, "recurring", "dismiss-change", "chg_nope")
