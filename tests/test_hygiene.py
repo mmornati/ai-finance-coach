@@ -204,6 +204,17 @@ def test_a_hit_reports_file_line_category_and_number_and_never_the_term(tmp_path
     assert not re.search(r"zorbax|quorvex", " ".join(str(h) for h in hits), re.I)
 
 
+def test_the_page_counter_host_is_allowed_in_its_own_file_only():
+    idx = index(("name", "Zorbax"))
+    f, line = "docs/assets/hit.js", "U = 'https://rum.zorbax.net/rum/hit';\n"
+    assert H.scan_text(f, line, idx) == [] and H.scan_text("pkg-1.0/" + f, line, idx) == []
+    for rel in ("docs/a.md", "docs/assets/other.js", "x/y/" + f):                       # any other file
+        assert [h.rule for h in H.scan_text(rel, line, idx)] == ["real-data:name#1"], rel
+    for other in ("by Zorbax", "https://zorbax.net", "https://rum.zorbax.net/zorbax", "https://www.rum.zorbax.net", "rum.zorbax.net.example"):
+        assert [h.rule for h in H.scan_text(f, other + "\n", idx)] == ["real-data:name#1"], other
+    assert [h.rule for h in H.scan_text(f, "rum.zorbax.net " + PEM + "\n", idx)] == ["private-key"]       # the structural rules still run
+
+
 def test_without_an_index_only_the_structural_rules_run(tmp_path):
     root = tree(tmp_path, {"a.md": "Zorbaxville\n"})
     assert H.scan(root) == []

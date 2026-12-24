@@ -60,6 +60,17 @@ _IBAN = re.compile(r"\b[A-Z]{2}\d{2}(?: ?[A-Z0-9]{4}){2,7}(?: ?[A-Z0-9]{1,4})?\b
 _NUMBER = re.compile(r"(?<![\d.,])(?:\d{1,3}(?:[ \u00a0\u202f.,]\d{3})+|\d+)(?:[.,]\d{1,2})?(?!\d|[.,]\d)")
 
 
+# Public on purpose, by the owner's decision: the host of the documentation site's page counter, in that one file. It is blanked before the local terms
+# are looked for (the rest of the line is still scanned, and so are the structural rules). A pattern, not the host: this file names nobody.
+PUBLIC_IN_FILE = {"docs/assets/hit.js": re.compile(r"(?<![\w.\-])rum\.[a-z0-9\-]+\.[a-z]{2,}(?![\w\-]|\.\w)")}
+
+
+def _without_public(rel: str, line: str) -> str:
+    """`line` without what PUBLIC_IN_FILE allows in `rel` (a path of the tree, or the same path under the top folder of an sdist)."""
+    rx = PUBLIC_IN_FILE.get(rel) or PUBLIC_IN_FILE.get(rel.split("/", 1)[-1])
+    return rx.sub(" | ", line) if rx else line
+
+
 _CURRENCY_WORDS = frozenset({"eur", "euro", "euros", "usd", "chf", "gbp", "k", "keur", "c", "cts"})
 
 
@@ -353,7 +364,7 @@ def scan_text(rel: str, text: str, index: Optional[TermIndex] = None) -> list[Hi
             if cand not in EXAMPLE_IBANS and iban_valid(cand):
                 hits.append(Hit(rel, "iban", lineno))
         if index is not None:
-            for t in index.find(line):
+            for t in index.find(_without_public(rel, line)):
                 hits.append(Hit(rel, f"real-data:{t.category}#{t.n}", lineno))
     return hits
 

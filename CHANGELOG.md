@@ -90,6 +90,10 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
   payment checks, `coach loans` and the web app take it into account, with a reminder before it is due. Prepaying or renegotiating such a
   loan is not modelled, and the app says so.
 
+### Changed: the hygiene check accepts the page counter's host
+- `coach dev hygiene` no longer reports the host of the documentation site's page counter in `docs/assets/hit.js`: public on purpose, in that
+  file only. The comment of that file no longer links to a repository visitors cannot open.
+
 ## [1.0.1] - 2026-10-18
 
 The `v1.0.0` tag exists, but its release job failed and published nothing: 1.0.1 is the first published release.
