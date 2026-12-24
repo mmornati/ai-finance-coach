@@ -24,6 +24,10 @@ Algorithm
        ``fixed`` too when the amounts are a few STEPS (price changes: runs of similar amounts, see E4-4);
        ``variable`` when the category is one where bills vary (energy, water, telecom...: setting
        `recurring_variable_categories`), then only the cadence matters.
+       ``variable`` too for an income whose pay varies (commissions; setting `recurring_variable_income_categories`), with no
+       limit on the spread, when the payments are monthly - pay booked at the end of the month drifts, so the gaps may then be
+       20 - 40 days. Expected amount = the lower quartile of the last 12 payments (income must not be overstated), range = the
+       smallest / largest of those 12. Similar amounts found by step 5 win when they explain >= 60 % of the payments.
     5. A group whose amounts do not fit (e.g. several subscriptions of one merchant) is split into amount clusters
        (greedy, +-tolerance) and each cluster is tested again as a fixed series.
     6. Needs >= 3 occurrences (`recurring_min_occurrences`); a yearly or quarterly cadence (bills, insurance, charity...)
@@ -62,6 +66,9 @@ CADENCES = {
     "yearly": (365, (350, 380), ("m", 12), 1.0),
 }
 CADENCE_ORDER = list(CADENCES)
+VARIABLE_INCOME_GAP = (20, 40)          # accepted gap (days) of a variable monthly pay, booked "at the end of the month"
+VARIABLE_INCOME_WINDOW = 12             # payments behind the expected amount of a variable pay
+VARIABLE_INCOME_CLUSTER_SHARE = 0.6     # fixed-amount series covering at least this share of the payments win over a variable one
 # categories whose recurring payments are normally backed by a contract (feed for E8: contracts to document)
 CONTRACT_PREFIXES = ("subscriptions.", "insurance.")
 CONTRACT_CATEGORIES = {"housing.energy", "housing.water", "housing.home_insurance", "transport.car_insurance",
@@ -100,8 +107,8 @@ class RecurringSeries(Result):
     last_date: date
     next_expected: Optional[date]
     expected_amount_c: int          # signed like the bank: negative = money out
-    amount_low_c: int               # signed, the less extreme of the last 6 occurrences (closest to 0)
-    amount_high_c: int              # signed, the most extreme of the last 6
+    amount_low_c: int               # signed, the less extreme of the last 6 occurrences (closest to 0); last 12 for a variable pay
+    amount_high_c: int              # signed, the most extreme of the same occurrences
     yearly_cost_c: int              # positive magnitude: |expected| x occurrences per year
     status: str                     # active | ended
     overdue_days: int
@@ -153,6 +160,21 @@ def detect_cadence(dates: list[date], allow_two: bool = True) -> Optional[tuple[
     if fit1 / n < 0.6 or gap_ok / n < 0.8:
         return None
     return cand, fit1 / n
+
+
+def _variable_pay_fit(dates: list[date]) -> Optional[float]:
+    """Share of the gaps inside VARIABLE_INCOME_GAP when the dates are monthly 'around the end of the month', else None."""
+    gaps = _intervals(sorted(dates))
+    lo, hi = CADENCES["monthly"][1]
+    if not gaps or not lo <= statistics.median(gaps) <= hi:
+        return None
+    fit = sum(1 for g in gaps if VARIABLE_INCOME_GAP[0] <= g <= VARIABLE_INCOME_GAP[1]) / len(gaps)
+    return fit if fit >= 0.8 else None
+
+
+def lower_quartile_c(amts: list[int]) -> int:
+    """The lower quartile (nearest rank: always an amount that was really paid)."""
+    return sorted(amts)[max(0, -(-len(amts) // 4) - 1)]
 
 
 def _amount_runs(amts: list[int], tol: float) -> list[list[int]]:
@@ -355,9 +377,11 @@ def _build(ds: Dataset, direction: str, key: str, account: str, txs: list[Tx], c
         st = levels([abs(a) for a in amts], s.price_change_threshold_pct, int(s.price_change_min_abs * 100))
         since = st[-1][0] if st else 0
         expected = median_c(amts[since:][-3:])
+    elif direction == "in" and _variable_income(s, txs):
+        expected = lower_quartile_c(amts[-VARIABLE_INCOME_WINDOW:])
     else:
         expected = median_c(amts[-6:])
-    recent = amts[-6:]
+    recent = amts[-VARIABLE_INCOME_WINDOW:] if mode == "variable" and direction == "in" and _variable_income(s, txs) else amts[-6:]
     low, high = sorted(recent, key=abs)[0], sorted(recent, key=abs)[-1]
     first, last = txs[0].date, txs[-1].date
     nominal = CADENCES[cadence][0]
@@ -383,6 +407,12 @@ def _build(ds: Dataset, direction: str, key: str, account: str, txs: list[Tx], c
 
 def _in_list(cat: str, names: tuple) -> bool:
     return any(cat == n or (n.endswith(".") and cat.startswith(n)) for n in names)
+
+
+def _variable_income(s, txs: list[Tx]) -> bool:
+    """An income (by its most common category) whose amount may vary from one payment to the next."""
+    major = Counter(t.category for t in txs).most_common(1)[0][0]
+    return is_income(major) and _in_list(major, s.recurring_variable_income_categories)
 
 
 def _lanes(txs: list[Tx]) -> list[list[Tx]]:
@@ -442,11 +472,22 @@ def _detect_group(ds: Dataset, direction: str, key: str, account: str, txs: list
         am = amount_mode(c, cad[1], allow_variable)
         return _build(ds, direction, key, account, c, cad[0], am[0], cad[1], am[1], am[2]) if am else None
 
+    def variable_pay() -> Optional[RecurringSeries]:
+        fit = _variable_pay_fit([t.date for t in txs])
+        if fit is None or len(txs) < s.recurring_min_occurrences:
+            return None
+        amts = [abs(t.amount_c) for t in txs]
+        med = median_c(amts)
+        share = sum(1 for a in amts if abs(a - med) <= tol * med) / len(amts)
+        return _build(ds, direction, key, account, txs, "monthly", "variable", fit, share, 0)
+
     if len(txs) < 2:
         return []
-    got = try_one(txs, True)
+    varying = direction == "in" and _variable_income(s, txs)
+    got = try_one(txs, not varying)
     if got:
         return [got]
+    pay = variable_pay() if varying else None
     for t_ in (tol, 0.03):                                    # amount clusters, then a tight retry
         out = []
         for c in _clusters(txs, t_):
@@ -459,8 +500,10 @@ def _detect_group(ds: Dataset, direction: str, key: str, account: str, txs: list
             # several payments on the same days INSIDE one amount cluster (two premiums of similar size): lanes
             lanes = [y for y in (try_one(l_, False) for l_ in _lanes(c)) if y]
             out += lanes or [y for y in (try_one(l_, False) for l_ in _dom_lanes(c)) if y]
-        if out:
+        if out and (pay is None or sum(x.n_occurrences for x in out) >= VARIABLE_INCOME_CLUSTER_SHARE * len(txs)):
             return out
+    if pay:
+        return [pay]
     return [y for y in (try_one(l_, True) for l_ in _lanes(txs)) if y]       # last resort: lanes over the whole group
 
 

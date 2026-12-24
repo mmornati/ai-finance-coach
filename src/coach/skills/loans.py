@@ -85,6 +85,36 @@ def schedule(principal_c: int, rate_pct, n: int, payment_c: Optional[int] = None
     return rows
 
 
+def balloon_payment_c(principal_c: int, rate_pct, n: int, balloon_c: int) -> int:
+    """The regular instalment of a loan of `n` instalments whose LAST one is `balloon_c`: C = P (1 - (1+r)^-(n-1)) / r + B (1+r)^-n."""
+    if n < 2:
+        raise ValueError("a balloon loan has at least two instalments")
+    r = monthly_rate(rate_pct)
+    if r == 0:
+        pay = round_c(Decimal(principal_c - balloon_c) / (n - 1))
+    else:
+        rest = Decimal(principal_c) - CTX.multiply(Decimal(balloon_c), CTX.power(1 + r, Decimal(-n)))
+        pay = round_c(CTX.divide(CTX.multiply(rest, r), 1 - CTX.power(1 + r, Decimal(-(n - 1)))))
+    if pay <= 0 or pay < round_c(Decimal(principal_c) * r):
+        raise ValueError("the balloon is too large: the instalments would not cover the interest")
+    return pay
+
+
+def balloon_schedule(principal_c: int, rate_pct, n: int, balloon_c: int) -> list[Row]:
+    """`n` instalments, the last one being the balloon: it pays off the capital left plus its interest, so it can differ from
+    `balloon_c` by the cents of the rounding."""
+    pay = balloon_payment_c(principal_c, rate_pct, n, balloon_c)
+    r = monthly_rate(rate_pct)
+    bal, rows = principal_c, []
+    for k in range(1, n):
+        interest = round_c(Decimal(bal) * r)
+        bal -= pay - interest
+        rows.append(Row(k, interest, pay - interest, pay, bal))
+    interest = round_c(Decimal(bal) * r)
+    rows.append(Row(n, interest, bal, bal + interest, 0))
+    return rows
+
+
 def schedule_fixed_payment(capital_c: int, rate_pct, payment_c: int) -> list[Row]:
     """Schedule that keeps the instalment and lets the term shorten (a partial prepayment that keeps the payment)."""
     r = monthly_rate(rate_pct)

@@ -392,6 +392,7 @@
     "noRateFits": "no rate fits: the instalments over the term total less than the capital (a wrong capital or term?)",
     "noTermFits": "the instalment does not cover the interest on the capital: a wrong capital, rate or instalment",
     "allRecorded": "principal, rate and term are all recorded: nothing to infer (the schedule check compares them with the payments)",
+    "balloon": "a balloon loan: the capital, the rate and the term are not solved from the instalment, record them from the lender's table",
     "principalNotDerivable": "principal is not derivable from the remaining capital alone: record it from the loan offer",
     "method": {
       "median": "median of the observed bank payments",
@@ -682,8 +683,12 @@
     "source": {
       "schedule": "from the amortization schedule",
       "scheduleApprox": "from the amortization schedule (approximate: variable rate)",
-      "memory": "from memory: monthly_payment on the start_date day"
-    }
+      "memory": "from memory: monthly_payment on the start_date day",
+      "balloon": "from memory: balloon_amount on the end date"
+    },
+    "balloonReminderTitle_one": "{{who}}: {{count}} month before the balloon payment",
+    "balloonReminderTitle_other": "{{who}}: {{count}} months before the balloon payment",
+    "balloonReminderNote": "{{balloon_amount}} due on {{due_date}}"
   },
   "loanAlert": {
     "missed": {
@@ -739,6 +744,11 @@
     "loaMileageMissing": {
       "title": "{{lender}}: record the current mileage",
       "body": "Within 6 months of the end of the contract the mileage matters: record the odometer (date and km) so the coach can project the excess-mileage cost."
+    },
+    "balloon": {
+      "title_one": "{{lender}}: final balloon payment in {{count}} day",
+      "title_other": "{{lender}}: final balloon payment in {{count}} days",
+      "body": "The last instalment of this loan is {{balloon_amount}}, due on {{due_date}}. Check how it will be paid and ask the lender which options your contract gives, and by when."
     }
   },
   "memoryCheck": {
@@ -1126,6 +1136,8 @@
     "nothingLeft": "no instalment remains after that date",
     "payoff": "the amount covers the whole capital: ask the lender for a payoff quote (capital + accrued interest + penalty)",
     "deferralNotModelled": "a prepayment during a deferral is not modelled: ask the lender",
+    "balloonNotModelled": "a prepayment of a balloon loan is not modelled (it can lower the instalments or the balloon): ask the lender",
+    "balloonRenegotiation": "a renegotiation of a balloon loan is not modelled: ask the lender",
     "missingInsurance": "insurance.monthly (or insurance.rate_pct and basis)",
     "missingSchedule": "schedule",
     "flatInsurance": "a flat insurance premium is not reduced by a partial prepayment unless the lender recalculates it: only the months saved (keep the instalment) change what is paid in insurance",
@@ -1150,6 +1162,7 @@
     "declaredRolled": "the declared capital differs from the theoretical table: the declared figure is rolled forward from its date",
     "declaredAsIs": "the declared capital differs from the table and cannot be rolled forward: the declared figure is used as it is; the instalments listed are the theoretical ones",
     "annuity": "annuity loan, interest = capital x nominal rate / 12 per instalment",
+    "balloon": "balloon loan: the last instalment is {{balloon_amount}}, the others repay only a part of the capital",
     "firstDue": "first instalment due {{first_date}}",
     "firstDueDay": "first instalment due {{first_date}}, debited on day {{day}}",
     "deferralPartial_one": "interest-only deferral of {{count}} month: the capital does not move; the insurance is still paid",
@@ -1168,7 +1181,8 @@
       "startDate": "start_date",
       "endDateOrTerm": "end_date or term_months",
       "principalPositive": "principal (must be positive)",
-      "deferralShorter": "deferral (not shorter than the term)"
+      "deferralShorter": "deferral (not shorter than the term)",
+      "balloonTooLarge": "balloon_amount (too large for this capital, rate and term)"
     }
   },
   "subs": {

@@ -99,6 +99,8 @@ def calendar_items(ds: Dataset, days: Optional[int] = None, recurring: Optional[
 
     from coach.subs.decisions import stopped_series
     stopped = stopped_series(ds.decisions, rec, today)
+    for sid, last in loans_service.series_stops(ds, rec).items():
+        stopped[sid] = min(last, stopped.get(sid, last))
     linked = set()
     for x in rec.series:
         if x.status != "active":
@@ -121,9 +123,10 @@ def calendar_items(ds: Dataset, days: Optional[int] = None, recurring: Optional[
                 x.entity, x.expected_amount_c, x.id, "observed", x.account_label, note_,
                 note_msg=None if overdue else _cadence_note(x.cadence, x.amount_mode == "variable"))
     for _rel, lb in ds.memory.liabilities:
-        if lb.id not in linked and not (lb.end_date and lb.end_date < today):
+        if not (lb.end_date and lb.end_date < today):
             uid = resolve_liability_account(ds, lb)
-            for dd, amount, cert, note in loans_service.upcoming_payments(ds, lb, today, end):
+            due = loans_service.linked_balloon_payments if lb.id in linked else loans_service.upcoming_payments
+            for dd, amount, cert, note in due(ds, lb, today, end):
                 add(dd, "liability", "loan_payment", lb.id, -amount, lb.id, cert, ds.label(uid) if uid else None, note,
                     note_msg=loans_service.payment_source_msg(note))
         if lb.end_date and today <= lb.end_date <= end:
@@ -132,8 +135,8 @@ def calendar_items(ds: Dataset, days: Optional[int] = None, recurring: Optional[
                 None, lb.id, "scheduled", None,
                 server_msg("calendar.leaseEndNote", "end_date of the liability - residual value decision") if lease else
                 server_msg("calendar.loanEndNote", "end_date of the liability"))
-    for rem in loans_service.calendar_reminders(ds, today, end):          # E9-6: 6 months before a lease ends
-        add(rem["date"], "liability", "loa_decision", rem["title"], None, rem["id"], "scheduled", None, rem["note"],
+    for rem in loans_service.calendar_reminders(ds, today, end):          # E9-6: 6 months before a lease ends / a balloon
+        add(rem["date"], "liability", rem["kind"], rem["title"], None, rem["id"], "scheduled", None, rem["note"],
             title_msg=rem.get("title_msg"), note_msg=rem.get("note_msg"))
     from coach.skills import cancel as cancel_mod
     from coach.subs import usage as usage_mod

@@ -149,6 +149,9 @@ def prepay(lb, sch: S.LoanSchedule, today: dt.date, amount, on: Optional[dt.date
         m = server_msg("scenario.payoff", "the amount covers the whole capital: ask the lender for a payoff quote (capital + accrued interest "
                        "+ penalty)")
         return {"status": "payoff", "capital_due": money_str(capital_c), "note": m["text"], "note_msg": m}
+    if lb.balloon_amount:
+        return _missing([server_msg("scenario.balloonNotModelled", "a prepayment of a balloon loan is not modelled (it can lower the "
+                                    "instalments or the balloon): ask the lender")])
     if any(r.kind == "deferral" for r in rows):
         return _missing([server_msg("scenario.deferralNotModelled", "a prepayment during a deferral is not modelled: ask the lender")])
     rate = lb.rate.nominal
@@ -208,6 +211,8 @@ def renegotiate(lb, sch: S.LoanSchedule, today: dt.date, new_rate, country: str 
     n = _needs(lb, sch)
     if n:
         return n
+    if lb.balloon_amount:
+        return _missing([server_msg("scenario.balloonRenegotiation", "a renegotiation of a balloon loan is not modelled: ask the lender")])
     cap = sch.remaining_capital_c
     months = sch.remaining_instalments
     if not months or cap is None or cap <= 0:

@@ -15,14 +15,16 @@ Model (deterministic, documented so the coach can quote it):
 * Liabilities: a memory liability with no recurring series linked to it (via payment_match) is added from its amortization
   schedule (E9-3: exact due dates and amounts, insurance included, ``scheduled``) when it is computable, else as a monthly
   debit of `monthly_payment` on the day of `start_date` (or `payment_day`, or the 1st) until `end_date` (``assumed``), on the
-  account named in `debited_account` / `debited_from` (unresolved = household only).
+  account named in `debited_account` / `debited_from` (unresolved = household only). A balloon (the large last instalment) is
+  always added, also when a recurring series explains the regular instalments: the series stops before it.
 * Variable spend: the average monthly net outflow NOT covered by a recurring series - spending categories plus the
   irregular transfers (own accounts: top-ups, people; so an account that is regularly refilled by hand is not shown
   as draining) - with one-offs, capital and savings tags left out, over the last `forecast_variable_months` months
-  fully covered by that account, spread evenly per day. Non-recurring income is NOT projected (conservative). No covered month = no variable spend + a flag.
+  fully covered by that account, spread evenly per day. Non-recurring income is NOT projected (conservative); a monthly pay whose amount varies
+  (commissions) IS a recurring series, projected at the lower quartile of its last 12 payments. No covered month = no variable spend + a flag.
 * Confidence band: expected -/+ z x sigma where sigma is the standard deviation of the monthly variable spend scaled
   by sqrt(days / 30.44) (z = `forecast_band_z`, default 1.28 = about 80 %), widened by the amount range (min / max of
-  the last 6 payments) of each variable-amount series. Household sigma adds the accounts' variances (independence).
+  the last 6 payments, 12 for a variable pay) of each variable-amount series. Household sigma adds the accounts' variances (independence).
 * Accounts with purpose 'savings' get no variable flows (their movements are deliberate).
 * Flags: ``projected_negative`` (expected balance < 0 at some day), ``at_risk`` (only the low band < 0),
   ``balance_stale``, ``no_balance`` (the account has no balance snapshot: events listed, no projection),
@@ -249,8 +251,11 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
     ev_by_acc: dict[Optional[str], list[ForecastEvent]] = {u: [] for u in allowed}
     ev_by_acc[None] = []
     used: set[str] = set()
+    from coach.loans import service as loans_service
     from coach.subs.decisions import stopped_series
     stopped = stopped_series(ds.decisions, rec, today)
+    for sid, last in loans_service.series_stops(ds, rec).items():      # a balloon loan: its last instalment is not a regular one
+        stopped[sid] = min(last, stopped.get(sid, last))
     for u in allowed:
         bal = ds.balance_of(u)
         start = (min(bal.as_of, today) if bal else today) + timedelta(days=1)
@@ -259,7 +264,7 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
                 continue
             for dd, overdue in occurrences(x, start, end):
                 if x.id in stopped and dd > stopped[x.id]:
-                    continue                              # cancelled by the user
+                    continue                              # cancelled by the user, or replaced by a balloon
                 ev_by_acc[u].append(ForecastEvent(dd, u, ds.label(u), x.entity, x.expected_amount_c,
                                                   x.expected_amount_c if x.amount_mode == "fixed" else
                                                   (x.amount_high_c if x.expected_amount_c < 0 else x.amount_low_c),
@@ -267,9 +272,9 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
                                                   (x.amount_low_c if x.expected_amount_c < 0 else x.amount_high_c),
                                                   "recurring", x.id, "observed", overdue))
                 used.add(x.id)
-    from coach.loans import service as loans_service
     for _rel, lb in ds.memory.liabilities:
-        if lb.id in linked_liab:
+        linked = lb.id in linked_liab
+        if linked and loans_service.balloon_of(ds, lb) is None:
             continue
         if lb.end_date and lb.end_date < today:
             continue
@@ -279,7 +284,8 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
         if uid is None and scope is not None and not scope.is_all:
             warnings.append(f"liability {lb.id}: debited account unknown (set `debited_account`), left out of this scoped forecast")
             continue
-        for dd, amount, cert, _note in loans_service.upcoming_payments(ds, lb, today + timedelta(days=1), end):
+        due = loans_service.linked_balloon_payments if linked else loans_service.upcoming_payments
+        for dd, amount, cert, _note in due(ds, lb, today + timedelta(days=1), end):
             ev_by_acc[uid].append(ForecastEvent(dd, uid, ds.label(uid) if uid else "(account unresolved)", lb.id,   # web: account None -> labels.forecast.accountUnresolved
                                                 -amount, -amount, -amount, "liability", lb.id,
                                                 "assumed" if cert == "assumed" else "scheduled"))
@@ -356,6 +362,8 @@ def forecast(ds: Dataset, days: int = 90, scope: Optional[Scope] = None, recurri
         f"band = +-{s.forecast_band_z} sigma of the monthly variable spend (sqrt-time) plus the amount range of "
         "variable series; non-recurring income is not projected",
     ]
+    if any(x.id in used and x.kind == "income" and x.amount_mode == "variable" for x in rec.series):
+        assumptions.append("a monthly pay whose amount varies is projected at the lower quartile of its last 12 payments (conservative)")
     if any(e.certainty == "assumed" for e in hh_events):
         assumptions.append("liability instalments without a matching recurring series and without a computable amortization "
                            "schedule are assumed on the day of the loan's start_date, at the declared monthly_payment")

@@ -180,7 +180,7 @@ FIELD_SETS = {
                   "first_payment_date": "date YYYY-MM-DD", "term_months": "integer months", "rate.index": "string",
                   "rate.margin": "number percent", "rate.cap": "number percent", "insurance.rate_pct": "number percent",
                   "insurance.basis": "enum: initial|outstanding", "deferral.months": "integer months",
-                  "deferral.kind": "enum: partial|total", "first_payment": "number EUR", "excess_km_fee": "number EUR per km",
+                  "deferral.kind": "enum: partial|total", "balloon_amount": "number EUR (the whole last instalment of a balloon loan)", "first_payment": "number EUR", "excess_km_fee": "number EUR per km",
                   "initial_km": "integer km"},
     "contract": {"provider": "string", "kind": "enum: energy|telecom|insurance_home|insurance_car|insurance_health|health|"
                  "streaming|software|membership|insurance_other|water|other", "start_date": "date YYYY-MM-DD", "renewal": "date YYYY-MM-DD",

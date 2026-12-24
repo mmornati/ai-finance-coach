@@ -425,6 +425,7 @@
     "noRateFits": "aucun taux ne convient : les échéances sur la durée totalisent moins que le capital (capital ou durée erronés ?)",
     "noTermFits": "l'échéance ne couvre pas les intérêts du capital : capital, taux ou échéance erronés",
     "allRecorded": "capital, taux et durée sont tous renseignés : rien à déduire (le contrôle de l'échéancier les compare aux prélèvements)",
+    "balloon": "crédit ballon : le capital, le taux et la durée ne sont pas déduits de l'échéance, renseignez-les d'après le tableau du prêteur",
     "principalNotDerivable": "le capital emprunté ne peut pas être déduit du seul capital restant dû : reprenez-le de l'offre de prêt",
     "method": {
       "median": "médiane des prélèvements bancaires observés",
@@ -724,8 +725,13 @@
     "source": {
       "schedule": "d'après le tableau d'amortissement",
       "scheduleApprox": "d'après le tableau d'amortissement (approximatif : taux variable)",
-      "memory": "d'après la mémoire : la mensualité au jour de la date de début"
-    }
+      "memory": "d'après la mémoire : la mensualité au jour de la date de début",
+      "balloon": "d'après la mémoire : l'échéance ballon à la date de fin"
+    },
+    "balloonReminderTitle_one": "{{who}} : {{count}} mois avant l'échéance ballon",
+    "balloonReminderTitle_many": "{{who}} : {{count}} mois avant l'échéance ballon",
+    "balloonReminderTitle_other": "{{who}} : {{count}} mois avant l'échéance ballon",
+    "balloonReminderNote": "{{balloon_amount}} dus le {{due_date}}"
   },
   "loanAlert": {
     "missed": {
@@ -786,6 +792,12 @@
     "loaMileageMissing": {
       "title": "{{lender}} : relevez le kilométrage actuel",
       "body": "Dans les 6 mois avant la fin du contrat, le kilométrage compte : renseignez le compteur (date et km) pour que le coach puisse estimer le coût des kilomètres supplémentaires."
+    },
+    "balloon": {
+      "title_one": "{{lender}} : échéance ballon finale dans {{count}} jour",
+      "title_many": "{{lender}} : échéance ballon finale dans {{count}} jours",
+      "title_other": "{{lender}} : échéance ballon finale dans {{count}} jours",
+      "body": "La dernière échéance de ce prêt est de {{balloon_amount}}, due le {{due_date}}. Vérifiez comment elle sera payée et demandez au prêteur les options prévues par votre contrat, et leurs délais."
     }
   },
   "memoryCheck": {
@@ -1207,6 +1219,8 @@
     "nothingLeft": "aucune échéance ne reste après cette date",
     "payoff": "le montant couvre tout le capital : demandez au prêteur un décompte de remboursement total (capital + intérêts courus + pénalité)",
     "deferralNotModelled": "un remboursement anticipé pendant un différé n'est pas modélisé : renseignez-vous auprès du prêteur",
+    "balloonNotModelled": "un remboursement anticipé d'un crédit ballon n'est pas modélisé (il peut réduire les échéances ou le ballon) : renseignez-vous auprès du prêteur",
+    "balloonRenegotiation": "la renégociation d'un crédit ballon n'est pas modélisée : renseignez-vous auprès du prêteur",
     "missingInsurance": "la mensualité de l'assurance (ou son taux et sa base de calcul)",
     "missingSchedule": "le tableau d'amortissement",
     "flatInsurance": "une prime d'assurance fixe n'est pas réduite par un remboursement partiel, sauf si le prêteur la recalcule : seuls les mois économisés (en gardant l'échéance) changent ce qui est payé en assurance",
@@ -1231,6 +1245,7 @@
     "declaredRolled": "le capital déclaré diffère du tableau théorique : le chiffre déclaré est actualisé à partir de sa date",
     "declaredAsIs": "le capital déclaré diffère du tableau et ne peut pas être actualisé : le chiffre déclaré est utilisé tel quel ; les échéances listées sont les échéances théoriques",
     "annuity": "prêt amortissable à échéances constantes, intérêts = capital x taux nominal / 12 par échéance",
+    "balloon": "crédit ballon : la dernière échéance est de {{balloon_amount}}, les autres ne remboursent qu'une partie du capital",
     "firstDue": "première échéance le {{first_date}}",
     "firstDueDay": "première échéance le {{first_date}}, prélevée le {{day}} du mois",
     "deferralPartial_one": "différé partiel de {{count}} mois (intérêts seuls) : le capital ne bouge pas ; l'assurance reste due",
@@ -1251,7 +1266,8 @@
       "startDate": "la date de début",
       "endDateOrTerm": "la date de fin ou la durée en mois",
       "principalPositive": "le capital emprunté (doit être positif)",
-      "deferralShorter": "le différé (doit être plus court que la durée)"
+      "deferralShorter": "le différé (doit être plus court que la durée)",
+      "balloonTooLarge": "la dernière échéance du crédit ballon (trop élevée pour ce capital, ce taux et cette durée)"
     }
   },
   "subs": {

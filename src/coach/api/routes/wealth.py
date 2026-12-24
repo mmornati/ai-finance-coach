@@ -111,6 +111,7 @@ def liability_dict(ds, rec, questions, rel: str, l, months: int) -> dict:
             "insurance": ({"provider": ins.provider, "monthly": _m(ins.monthly), "delegated": ins.delegated, "rate_pct": ins.rate_pct,
                            "basis": ins.basis} if ins else None),
             "deferral": {"months": l.deferral.months, "kind": l.deferral.kind} if l.deferral else None,
+            "balloon_amount": _m(l.balloon_amount),
             "debited_account": l.debited_account or l.debited_from, "debited_uid": uid, "debited_account_label": ds.label(uid) if uid else None,
             "debited_account_configured": l.debited_account or l.debited_from,
             "payment_match": l.payment_match, "early_repayment_penalty": l.early_repayment_penalty,

@@ -9,7 +9,7 @@ import calendar
 
 from coach.analytics.common import add_months, money_str
 from coach.i18n_msg import server_msg, server_msg_or_none
-from coach.loans import infer as I, loa as LOA, payments as P, schedule as S
+from coach.loans import balloon as B, infer as I, loa as LOA, payments as P, schedule as S
 
 
 def schedules(ds) -> dict:
@@ -39,6 +39,8 @@ PAYMENT_SOURCE = {
         lambda: server_msg("loan.source.scheduleApprox", "from the amortization schedule (approximate: variable rate)"),
     "from memory: monthly_payment on the start_date day":
         lambda: server_msg("loan.source.memory", "from memory: monthly_payment on the start_date day"),
+    "from memory: balloon_amount on the end date":
+        lambda: server_msg("loan.source.balloon", "from memory: balloon_amount on the end date"),
 }
 
 
@@ -46,6 +48,24 @@ def payment_source_msg(note: Optional[str]) -> Optional[dict]:
     """The message of a note of :func:`upcoming_payments` (None for another text)."""
     f = PAYMENT_SOURCE.get(note or "")
     return f() if f else None
+
+
+def balloon_of(ds, lb) -> Optional[B.Balloon]:
+    return B.balloon_of(lb, schedule_of(ds, lb))
+
+
+def series_stops(ds, rec) -> dict:
+    """series id -> last day the monthly series of a balloon loan is replayed: the balloon replaces the instalment of its month and
+    nothing is due after it."""
+    dues = {lb.id: b.due for _rel, lb in ds.memory.liabilities for b in (balloon_of(ds, lb),) if b and b.due}
+    return {x.id: min(dues[k.id] for k in x.links if k.kind == "liability" and k.id in dues) - dt.timedelta(days=B.SERIES_STOP_DAYS)
+            for x in rec.series if any(k.kind == "liability" and k.id in dues for k in x.links)}
+
+
+def linked_balloon_payments(ds, lb, start: dt.date, end: dt.date) -> list[tuple[dt.date, int, str, str]]:
+    """What a recurring series cannot know about a loan it explains: the balloon, when it falls in [start, end]."""
+    b = balloon_of(ds, lb)
+    return [x for x in upcoming_payments(ds, lb, start, end) if x[0] == b.due and x[1] == b.amount_c] if b else []
 
 
 def upcoming_payments(ds, lb, start: dt.date, end: dt.date) -> list[tuple[dt.date, int, str, str]]:
@@ -57,12 +77,18 @@ def upcoming_payments(ds, lb, start: dt.date, end: dt.date) -> list[tuple[dt.dat
     if sch.status == "computed":
         return [(r.due, r.total_c, "scheduled",
                  "from the amortization schedule" + (" (approximate: variable rate)" if sch.approximate else ""))
-                for r in S.due_items(sch, start, end) if r.total_c > 0 and not (lb.end_date and r.due > lb.end_date)]
-    if not lb.monthly_payment or (lb.end_date and lb.end_date < start):
-        return []
+                for r in S.due_items(sch, start, end) if r.total_c > 0 and not (lb.end_date and r.due > lb.end_date and r.kind != "balloon")]
+    balloon = B.balloon_of(lb, sch)
+    out = []
+    last = lb.end_date
+    if balloon and balloon.due:
+        last = balloon.due - dt.timedelta(days=B.SERIES_STOP_DAYS)
+        if start <= balloon.due <= end:
+            out.append((balloon.due, balloon.amount_c, "assumed", "from memory: balloon_amount on the end date"))
+    if not lb.monthly_payment or (last and last < start):
+        return out
     day = lb.payment_day or (lb.start_date.day if lb.start_date else 1)
     amount = int(round(lb.monthly_payment * 100))
-    out = []
     k = 0
     while True:
         first = dt.date(start.year, start.month, 1)
@@ -71,10 +97,10 @@ def upcoming_payments(ds, lb, start: dt.date, end: dt.date) -> list[tuple[dt.dat
         k += 1
         if dd > end:
             break
-        if dd < start or (lb.end_date and dd > lb.end_date):
+        if dd < start or (last and dd > last):
             continue
         out.append((dd, amount, "assumed", "from memory: monthly_payment on the start_date day"))
-    return out
+    return sorted(out)
 
 
 # ---------------------------------------------------------------- the feed
@@ -116,15 +142,25 @@ def loan_cards(ds) -> list[dict]:
                                                          declared_amount=c.get("declared"), computed_amount=c.get("computed")),
                           "amount": c.get("declared"), "date": c.get("as_of"), "subject": who, "evidence": [lb.id], "persist": "ui"})
         cards += LOA.cards(lb, ds.today, months)
+        cards += B.cards(lb, sch, ds.today, months)
     return cards
 
 
 def calendar_reminders(ds, start: dt.date, end: dt.date) -> list[dict]:
-    """The date of the 6-month reminder of a lease when it falls in [start, end]: [{date, id, title, note}]."""
+    """The date of the 6-month reminder of a lease or a balloon when it falls in [start, end]: [{date, id, kind, title, note}]."""
     out = []
     months = getattr(ds.settings, "loan_reminder_months", 6)
     for _rel, lb in ds.memory.liabilities:
         lb = S.lax(lb)
+        b = balloon_of(ds, lb)
+        rd = B.reminder_date(b, months) if b else None
+        if rd is not None and start <= rd <= end:
+            who = lb.lender or lb.id
+            title = server_msg("loan.balloonReminderTitle", f"{who}: {months} months before the balloon payment", who=who, count=months)
+            note = server_msg("loan.balloonReminderNote", f"{money_str(b.amount_c)} EUR due on {b.due}", balloon_amount=money_str(b.amount_c),
+                              due_date=b.due)
+            out.append({"date": rd, "id": lb.id, "kind": "loan_balloon", "title": title["text"], "note": note["text"], "title_msg": title,
+                        "note_msg": note})
         if not LOA.is_lease(lb) or lb.end_date is None:
             continue
         e = LOA.end_status(lb, ds.today, months)
@@ -133,7 +169,8 @@ def calendar_reminders(ds, start: dt.date, end: dt.date) -> list[dict]:
             who = lb.lender or lb.id
             title = server_msg("lease.reminderTitle", f"{who}: {months} months before the end: buy or return?", who=who, count=months)
             note = server_msg("lease.reminderNote", f"contract ends {lb.end_date}", end_date=lb.end_date)
-            out.append({"date": rd, "id": lb.id, "title": title["text"], "note": note["text"], "title_msg": title, "note_msg": note})
+            out.append({"date": rd, "id": lb.id, "kind": "loa_decision", "title": title["text"], "note": note["text"], "title_msg": title,
+                        "note_msg": note})
     return out
 
 

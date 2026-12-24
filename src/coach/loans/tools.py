@@ -90,7 +90,7 @@ def _loans_overview(s: ToolSession, a: dict):
         o = LS.overview_of(ds, rec, lb)
         sch = o["schedule"]
         row = {"ref": idmap.fwd.get(lb.id, "liability"), "kind": lb.kind,
-               "schedule": {k: sch.get(k) for k in ("status", "mode", "missing", "alternative", "approximate", "payment", "remaining_capital",
+               "schedule": {k: sch.get(k) for k in ("status", "mode", "missing", "alternative", "approximate", "payment", "balloon", "remaining_capital",
                                                       "payments_made", "remaining_instalments", "next_due", "last_due", "total_interest",
                                                       "total_insurance", "total_cost", "remaining_interest", "payment_check", "outstanding_check", "source")
                             if sch.get(k) is not None},

@@ -164,3 +164,17 @@ def test_a_liability_with_a_computable_schedule_is_forecast_from_it_exactly():
                              debited_account="Main")
     ev2 = [e for e in fc.forecast(scenario(memory=MemorySnapshot(liabilities=[("l", flat)])), 90).accounts[0].events if e.source == "liability"]
     assert {e.certainty for e in ev2} == {"assumed"} and [e.amount_c for e in ev2] == [-30000] * 3
+
+
+def test_a_commission_salary_is_projected_conservatively():
+    pay = [9110, 45230, 6070, 14110, 22130, 8170]
+    days = ["2026-04-30", "2026-05-26", "2026-07-03", "2026-07-31", "2026-08-31", "2026-09-30"]
+    txs = monthly("2026-04-05", 6, -3000.0, "housing.rent", entity="LANDLORD") + [
+        tx(d, a, "income.salary", entity="ACME") for d, a in zip(days, pay)]
+    r = fc.forecast(make_ds(txs, balances={"a": 4000.0}, history=HIST, last_sync=SYNC), 90)
+    f = r.accounts[0]
+    inc = [e for e in f.events if e.amount_c > 0]
+    assert [e.date for e in inc] == [D("2026-11-02"), D("2026-11-30"), D("2026-12-31")]      # Saturday 31 October: booked on Monday
+    assert {(e.amount_c, e.low_c, e.high_c) for e in inc} == {(817000, 607000, 4523000)}      # the 2nd lowest of six
+    assert f.first_negative is None and "projected_negative" not in f.flags
+    assert any("lower quartile" in a for a in r.assumptions)

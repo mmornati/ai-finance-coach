@@ -217,6 +217,11 @@ def _prepay(ds: Dataset, ch: dict, e: _Effects, today: dt.date, end: dt.date) ->
         e.add(day, -amount)
     if today < day <= add_months(today, 12):
         e.one_off_c = -amount
+    if getattr(lb, "balloon_amount", None):
+        e.approximate = True
+        e.extra = {"needs": ["the lender's new schedule: a prepayment of a balloon loan can lower the instalments or the balloon"]}
+        e.notes.append("only the cash movement is shown: a prepayment of a balloon loan is not modelled")
+        return
     am = st.get("amortization") or {}
     rate = f.rate_pct if f.rate_pct is not None else (st.get("implied_rate") and L.dec(st["implied_rate"]["nominal_pct"]))
     pay = f.payment_c

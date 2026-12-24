@@ -31,6 +31,7 @@ class AnalyticsSettings:
                                            "education", "charity", "debt", "income")   # a 2-occurrence yearly series only for these category groups
     recurring_ended_factor: float = 1.5            # no occurrence for > 1.5 x cadence = ended
     recurring_variable_categories: tuple = DEFAULT_VARIABLE_CATEGORIES   # amount may vary: utilities
+    recurring_variable_income_categories: tuple = ("income.salary",)   # monthly pay whose amount varies (commissions): projected at its lower quartile
     # price changes (E4-4)
     price_change_threshold_pct: float = 3.0        # relative change that is reported
     price_change_min_abs: float = 0.50             # ... and at least this many EUR

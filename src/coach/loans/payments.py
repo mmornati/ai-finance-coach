@@ -26,6 +26,7 @@ from coach.analytics.common import Result, add_months, money_str
 from coach.analytics.recurring import tx_matches
 from coach.i18n_msg import server_msg
 from coach.loans import schedule as S
+from coach.loans.balloon import balloon_of
 
 GRACE_DAYS = 5                 # days after the due date before a missing payment is reported
 EARLY_DAYS = 4                 # a debit this many days before the due date still counts as that instalment
@@ -72,9 +73,11 @@ def tx_matcher(lb):
     except re.error:
         return None
     am = lb.amount_match
+    balloon_c = int(round(lb.balloon_amount * 100)) if lb.balloon_amount else None     # outside the band of the instalments
 
     def match(t) -> bool:
-        return t.amount_c < 0 and tx_matches(rx, am, t)          # a payment is a debit; the linking rule is the contracts' one
+        return t.amount_c < 0 and (tx_matches(rx, am, t)          # a payment is a debit; the linking rule is the contracts' one
+                                   or (balloon_c is not None and _close(-t.amount_c, balloon_c) and tx_matches(rx, None, t)))
     return match
 
 
@@ -98,6 +101,8 @@ def expected_amounts(lb, sch: S.LoanSchedule) -> list[int]:
         out.append(int(round(lb.monthly_payment * 100)))
     if sch.status == "computed" and sch.rows:
         nxt = next((r for r in sch.rows if not r.made), sch.rows[-1])
+        if nxt.kind == "balloon" and len(sch.rows) > 1:          # the debits seen so far are the regular instalments
+            nxt = sch.rows[-2]
         out += [nxt.total_c, nxt.payment_c]
     return [x for x in dict.fromkeys(out) if x > 0]
 
@@ -234,8 +239,9 @@ def alerts(ds, lb, sch: S.LoanSchedule, obs: Optional[list[Payment]] = None, tod
         return None if day is None else min(abs((p.date - _on(p.date, day, k)).days) for k in (-1, 0, 1))
 
     regular_months = {(q.date.year, q.date.month) for q in obs if gap(q) is not None and gap(q) <= grace + EARLY_DAYS}
+    balloon = balloon_of(lb, sch)
     for p in obs:
-        if (today - p.date).days > EXTRA_LOOKBACK_DAYS:
+        if (today - p.date).days > EXTRA_LOOKBACK_DAYS or (balloon and _close(p.amount_c, balloon.amount_c)):
             continue
         big = p.amount_c >= EXTRA_FACTOR * ref and p.amount_c - ref >= 10000
         g = gap(p)

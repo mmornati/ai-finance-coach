@@ -11,6 +11,8 @@ Conventions (stated in every result, see ``assumptions``)
     * Insurance: ``insurance.monthly`` (flat), else ``insurance.rate_pct`` / 12 of the initial capital (``basis: initial``) or
       of the capital before each instalment (``basis: outstanding``). It is NOT part of the interest or the capital; the
       schedule shows it separately and the total debited (payment + insurance).
+    * Balloon (``balloon_amount``): the last instalment is that amount; the regular ones are solved so that the capital left before it,
+      plus one month of interest, is the balloon.
     * Variable / mixed rate: the schedule uses the current nominal rate for the whole term and is flagged ``approximate``.
     * Two modes. ``from_principal``: principal, nominal rate, start date and a term are known: the whole table. ``from_outstanding``:
       the capital still due on a date + the rate + (the end date or the instalment) are known: the FUTURE table only.
@@ -50,7 +52,7 @@ def lax(lb):
 class Instalment(Result):
     k: int
     due: dt.date
-    kind: str                       # regular | deferral
+    kind: str                       # regular | deferral | balloon (the last instalment of a balloon loan)
     interest_c: int
     principal_c: int
     insurance_c: int
@@ -82,6 +84,7 @@ class LoanSchedule(Result):
     approximate: bool = False
     term_instalments: Optional[int] = None
     payment_c: Optional[int] = None                   # the regular instalment (without insurance)
+    balloon_c: Optional[int] = None                   # the last instalment of a balloon loan (without insurance)
     first_due: Optional[dt.date] = None
     last_due: Optional[dt.date] = None
     capital_c: Optional[int] = None                   # the capital the table starts from
@@ -200,6 +203,25 @@ def _years(rows: list[Instalment], partial_first: bool) -> list[YearTotals]:
     first = min(by) if by else None
     return [YearTotals(y, v[0], v[1], v[2], v[3], v[1] + v[2] + v[3], partial_first and y == first and rows[0].due.month > 1)
             for y, v in sorted(by.items())]
+
+
+def _amortize(lb, bal: int, rate: Decimal, n: int) -> list:
+    """The rows that repay `bal` in `n` instalments: an annuity, or regular instalments and a final balloon. ValueError when the balloon
+    is impossible. A balloon alone (n = 1) is what is left of the loan."""
+    if lb.balloon_amount and n > 1:
+        return L.balloon_schedule(bal, rate, n, cents(lb.balloon_amount))
+    return L.schedule(bal, rate, n)
+
+
+def _row_kind(lb, k: int, n: int) -> str:
+    return "balloon" if lb.balloon_amount and k == n else "regular"
+
+
+def _balloon_facts(lb, res: LoanSchedule, am: list) -> None:
+    if lb.balloon_amount:
+        res.balloon_c = am[-1].payment_c
+        res.assume(server_msg("schedule.balloon", f"balloon loan: the last instalment is {money_str(res.balloon_c)} EUR, the others repay only "
+                              "a part of the capital", balloon_amount=money_str(res.balloon_c)))
 
 
 def _payment_check(lb, regular_c: int, ins_c: int) -> Optional[dict]:
@@ -324,13 +346,20 @@ def _from_principal(lb, res: LoanSchedule, rate: Decimal, today: dt.date) -> Loa
             bal += interest
             rows.append(Instalment(k, due, "deferral", interest, -interest, ins, 0, ins, bal, due <= today))
     n_am = n_total - d_n
-    am = L.schedule(bal, rate, n_am)
+    try:
+        if lb.balloon_amount and n_am < 2:
+            raise ValueError("a balloon loan has at least two instalments")
+        am = _amortize(lb, bal, rate, n_am)
+    except ValueError:
+        res.status = "invalid"
+        res.set_missing([server_msg("schedule.missing.balloonTooLarge", "balloon_amount (too large for this capital, rate and term)")])
+        return res
     for row in am:
         k = d_n + row.k
         before = row.balance_c + row.principal_c
         ins = insurance_c_for(lb, principal_c, before)
         due = instalment_due(lb, k)
-        rows.append(Instalment(k, due, "regular", row.interest_c, row.principal_c, ins, row.payment_c, row.payment_c + ins,
+        rows.append(Instalment(k, due, _row_kind(lb, row.k, n_am), row.interest_c, row.principal_c, ins, row.payment_c, row.payment_c + ins,
                                row.balance_c, due <= today))
     res.status, res.mode, res.source = "computed", "from_principal", "schedule"
     res.set_missing([])
@@ -341,6 +370,7 @@ def _from_principal(lb, res: LoanSchedule, rate: Decimal, today: dt.date) -> Loa
     res.assume(server_msg("schedule.firstDueDay", f"first instalment due {first_due}, debited on day {lb.payment_day}", first_date=first_due,
                           day=lb.payment_day) if lb.payment_day else
                server_msg("schedule.firstDue", f"first instalment due {first_due}", first_date=first_due))
+    _balloon_facts(lb, res, am)
     if d:
         if d.kind == "partial":
             res.assume(server_msg("schedule.deferralPartial", f"interest-only deferral of {d.months} month(s): the capital does not move; the "
@@ -392,8 +422,11 @@ def _from_outstanding(lb, res: LoanSchedule, rate: Decimal, today: dt.date) -> O
                 return None
         if n <= 0:
             return None
-        am = L.schedule(bal, rate, n)
-    elif lb.monthly_payment:
+        try:
+            am = _amortize(lb, bal, rate, n)
+        except ValueError:
+            return None
+    elif lb.monthly_payment and not lb.balloon_amount:        # a balloon loan needs its end date: the payment alone never repays it
         pay = cents(lb.monthly_payment) - ins_flat
         notes.append(server_msg("schedule.termFromPaymentFlatInsurance", "end_date unknown: the term follows from monthly_payment minus the "
                                 "flat insurance") if ins_flat else
@@ -410,7 +443,7 @@ def _from_outstanding(lb, res: LoanSchedule, rate: Decimal, today: dt.date) -> O
         due = due_date(first_due, row.k, day)
         before = row.balance_c + row.principal_c
         ins = insurance_c_for(lb, cents(lb.principal) if lb.principal is not None else bal, before)
-        rows.append(Instalment(row.k, due, "regular", row.interest_c, row.principal_c, ins, row.payment_c, row.payment_c + ins,
+        rows.append(Instalment(row.k, due, _row_kind(lb, row.k, len(am)), row.interest_c, row.principal_c, ins, row.payment_c, row.payment_c + ins,
                                row.balance_c, due <= today))
     res.status, res.mode, res.source = "computed", "from_outstanding", "declared_rolled"
     res.set_alternative(None)
@@ -418,9 +451,11 @@ def _from_outstanding(lb, res: LoanSchedule, rate: Decimal, today: dt.date) -> O
     res.assumptions, res.assumptions_msg = [], []
     for m in notes:
         res.assume(m)
+    _balloon_facts(lb, res, am)
     made = [x for x in rows if x.made]
     res.remaining_capital_c = made[-1].balance_c if made else bal
-    res.payment_check = _payment_check(lb, am[0].payment_c, rows[0].insurance_c)
+    if rows[0].kind != "balloon":              # only the balloon is left: nothing to compare the monthly payment with
+        res.payment_check = _payment_check(lb, am[0].payment_c, rows[0].insurance_c)
     _finish(res, lb, rows, today, True)
     # without the past, the whole-table totals are not known: only the future ones are
     res.interest_paid_c = res.insurance_paid_c = None

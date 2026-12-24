@@ -11,6 +11,7 @@ asset without a value is listed as unknown and left out of the total, and nothin
 | E9-3 | amortization schedule, interest per calendar year, forecast / savings rate from the schedule | `loans/schedule.py` |
 | E9-4 | net worth (categories, owners), monthly history, chart, `coach networth`, MCP `net_worth` | `loans/networth.py`, `loans/history.py`, migration `0016` |
 | E9-5 | early repayment / renegotiation / insurance scenarios on the real schedule | `loans/scenario.py` |
+| #121 | balloon loans: the final instalment, its reminder | `loans/balloon.py`, `loans/schedule.py` |
 | E9-6 | LOA / LLD end of contract: reminders, residual value, mileage projection, return checklist | `loans/loa.py` |
 
 The annuity maths (instalment, schedule, IRA, renegotiation, prepayment) stays in `skills/loans.py`; the `loans/` package builds on it and
@@ -35,6 +36,7 @@ never duplicates it.
 | `insurance.rate_pct` + `insurance.basis` | premium as a yearly % of the `initial` capital or the capital still due (`outstanding`) |
 | `insurance.provider`, `insurance.delegated` | provider, delegated to another insurer (Loi Lemoine, FR) |
 | `deferral.months`, `deferral.kind` | `partial` (interest only) or `total` (nothing paid, the interest is added to the capital) |
+| `balloon_amount` | balloon loan (*crédit ballon*, *maxi rata*), `car_loan` / `consumer_loan` only: the WHOLE last instalment, without insurance |
 | `outstanding`, `outstanding_as_of` | the capital still due from a statement, and its date |
 | `debited_account`, `payment_match`, `amount_match` | the account it leaves; regex of its bank label; `{amount, tolerance_pct}` to tell apart loans that share a label |
 | `early_repayment_penalty` | the clause (text or EUR) |
@@ -98,6 +100,14 @@ debited; a variable or mixed rate is `approximate`. Two modes: `from_principal` 
 `from_outstanding` (the capital on a date, the rate and the end date or the instalment: the future table only). A **lease owes no capital**
 (`not_applicable`). When neither is possible the result lists the missing fields (`coach loans schedule <id> --propose-questions` adds an open
 question; `questions_propose` does the same for the coach).
+
+**Balloon loan** (`balloon_amount`): the last of the `term_months` instalments is the balloon, the others are solved from it:
+`C = P (1 - (1+r)^-(n-1)) / r + B (1+r)^-n`. The capital left just before the end is what the balloon repays, so the remaining capital and the
+net worth fall towards the balloon, not towards zero; `payment_check` compares `monthly_payment` with the regular instalment. The balloon is
+always in the forecast and the calendar, also when the bank payments form a recurring series (the series stops before it), and it is never reported
+as an unexpected payment. A reminder (calendar entry and card) starts `loan_reminder_months` before it, high in the last 90 days. Without a computable
+schedule the declared amount is expected on `end_date`. Early repayment, renegotiation and inference are not modelled for a balloon loan: the
+results say so.
 
 It gives the capital due today, the instalments made / left, interest and insurance paid and still to pay, the total cost, and **interest per
 calendar year** (the figure for an Italian 730 mortgage-interest line or a French rental-income declaration for the Pinel loan: check it against the
@@ -196,7 +206,7 @@ lender or financed asset; alert evidence is hashed refs; amounts and dates are a
 
 * A variable-rate loan uses its current nominal rate for the whole term; the bank's table differs when the index moves. Modulated instalments, fees
   rolled into the capital and per-instalment fees are not modelled.
-* The schedule assumes instalments debited monthly; quarterly or yearly repayments, a balloon payment and a re-amortisation after a partial
+* The schedule assumes instalments debited monthly; quarterly or yearly repayments and a re-amortisation after a partial
   prepayment recorded at the bank are not modelled (record the new capital and its date: the `from_outstanding` mode takes over).
 * A back-filled month uses booked transactions; a balance of another type (available, expected) can differ by pending items. A bank account whose
   data start later than a month is unknown for that month.
