@@ -53,7 +53,10 @@ class TxFilter:
                  direction: str = Query("all", pattern="^(all|in|out)$"),
                  tag: list[str] = Query([]), source: list[str] = Query([]), event: Optional[str] = None,
                  q: Optional[str] = Query(None, description="text search over description, merchant, category, tags, event"),
-                 exclude_transfers: bool = False, sort: str = Query("date_desc", pattern="^(date_desc|date_asc|amount_desc|amount_asc)$")):
+                 exclude_transfers: bool = False, sort: str = Query("date_desc", pattern="^(date_desc|date_asc|amount_desc|amount_asc)$"),
+                 date_basis: str = Query("purchase", pattern="^(purchase|booking)$", description="the list's dates: purchase = the day a "
+                                         "card was used, purchases not debited yet included; booking = booked lines on their booking date, as the "
+                                         "cash flow counts them (always so in the export)")):
         self.date_from, self.date_to = date_from, date_to
         self.account, self.owner, self.purpose = account, owner, purpose
         self.category, self.group = category, group
@@ -61,7 +64,7 @@ class TxFilter:
         self.amount_min = self._amt(amount_min, "amount_min")
         self.amount_max = self._amt(amount_max, "amount_max")
         self.direction, self.tag, self.source, self.event, self.q = direction, tag, source, event, q
-        self.exclude_transfers, self.sort = exclude_transfers, sort
+        self.exclude_transfers, self.sort, self.date_basis = exclude_transfers, sort, date_basis
 
     @staticmethod
     def _amt(v, name):
@@ -82,7 +85,9 @@ def _flags(snap: Snapshot, state: AppState) -> dict:
     return snap.once("tx_flags", load)
 
 
-def _select(ds, f: TxFilter) -> list:
+def _select(ds, f: TxFilter, spend: bool = False) -> list:
+    """The filtered transactions. `spend`: the list's view, where a card purchase counts on its purchase date and the
+    purchases the bank has not debited yet are included; the export keeps booked lines on their booking date."""
     accounts = None
     if f.account:
         accounts = set()
@@ -93,7 +98,8 @@ def _select(ds, f: TxFilter) -> list:
     needles = [fold(w) for w in (f.q or "").split() if w]
     merchant = fold(f.merchant) if f.merchant else None
     out = []
-    for t in ds.whole:
+    day = (lambda t: t.purchase_date) if spend else (lambda t: t.date)
+    for t in [*ds.whole, *ds.pending_whole] if spend else ds.whole:
         acc = ds.accounts.get(t.account)
         if accounts is not None and t.account not in accounts:
             continue
@@ -101,7 +107,7 @@ def _select(ds, f: TxFilter) -> list:
             continue
         if f.purpose and (not acc or (acc.purpose or "") != f.purpose):
             continue
-        if f.date_from and t.date < f.date_from or f.date_to and t.date > f.date_to:
+        if f.date_from and day(t) < f.date_from or f.date_to and day(t) > f.date_to:
             continue
         if cats or groups:
             if t.category not in cats and t.category.split(".")[0] not in groups:
@@ -130,15 +136,19 @@ def _select(ds, f: TxFilter) -> list:
             if not all(n in hay for n in needles):
                 continue
         out.append(t)
-    key = {"date_desc": lambda t: (t.date, t.key), "date_asc": lambda t: (t.date, t.key),
-           "amount_desc": lambda t: (abs(t.amount_c), t.date), "amount_asc": lambda t: (abs(t.amount_c), t.date)}[f.sort]
+    key = {"date_desc": lambda t: (day(t), t.key), "date_asc": lambda t: (day(t), t.key),
+           "amount_desc": lambda t: (abs(t.amount_c), day(t)), "amount_asc": lambda t: (abs(t.amount_c), day(t))}[f.sort]
     out.sort(key=key, reverse=f.sort.endswith("desc"))
     return out
 
 
-def _item(ds, t, flags) -> dict:
+def _item(ds, t, flags, spend: bool = False) -> dict:
+    """`spend`: ``date`` is the purchase date (the list); otherwise the booking date (the export)."""
     acc = ds.accounts.get(t.account)
-    return {"tx_key": t.key, "date": t.date.isoformat(), "amount": money_str(t.amount_c), "category": t.category,
+    pend = t.is_pending
+    return {"tx_key": t.key, "date": (t.purchase_date if spend else t.date).isoformat(),
+            "purchase_date": t.purchase_date.isoformat(), "booked_date": None if pend else t.date.isoformat(), "pending": pend,
+            "amount": money_str(t.amount_c), "category": t.category,
             "source": t.source, "tags": sorted(t.tags), "event": t.event, "entity": t.entity, "merchant": t.merchant,
             "description": t.desc, "account": t.account, "account_label": acc.label if acc else t.account,
             "owner": acc.owner if acc else None, "purpose": acc.purpose if acc else None, "type": t.type, "person": t.person,
@@ -157,8 +167,10 @@ def _totals(txs) -> dict:
     cats = [{"category": k, "count": n, "sum": money_str(s)} for k, (n, s) in sorted(by.items(), key=lambda kv: kv[1][1])]
     # the cash flow's spending (coach.analytics.cashflow): spending categories net of refunds; transfers, income, savings left out
     spent = -sum(t.amount_c for t in txs if not t.is_saved and (is_spending(t.category) or t.category == "income.refund"))
+    pend = [t for t in txs if t.is_pending]
     return {"count": len(txs), "sum": money_str(inc + out), "income": money_str(inc), "outflow": money_str(out),
-            "spending": money_str(spent), "by_category": cats}
+            "spending": money_str(spent), "by_category": cats, "pending_count": len(pend),
+            "pending_sum": money_str(sum(t.amount_c for t in pend))}
 
 
 @router.get("/transactions", response_model=TxList, summary="Filtered transactions with the totals of the whole filtered set")
@@ -166,9 +178,10 @@ def list_transactions(f: TxFilter = Depends(), page: tuple[int, int] = Depends(p
                       snap: Snapshot = Depends(get_member_snapshot), state: AppState = Depends(get_state)):
     ds = snap.ds
     limit, offset = page
-    rows = _select(ds, f)
+    spend = f.date_basis == "purchase"
+    rows = _select(ds, f, spend=spend)
     flags = _flags(snap, state)
-    items = [_item(ds, t, flags) for t in rows[offset:offset + limit]]
+    items = [_item(ds, t, flags, spend=spend) for t in rows[offset:offset + limit]]
     nxt = offset + limit if offset + limit < len(rows) else None
     return {"items": items, "totals": _totals(rows), "limit": limit, "offset": offset, "total": len(rows), "next_offset": nxt}
 
@@ -211,9 +224,9 @@ def export_csv(f: TxFilter = Depends(), locale: str = Query("en-GB", pattern="^(
 @router.get("/transactions/detail", summary="One transaction with the decision chain behind its category (explain)")
 def detail(tx_key: str, snap: Snapshot = Depends(get_member_snapshot), state: AppState = Depends(get_state)):
     ds = snap.ds
-    t = next((x for x in ds.whole if x.key == tx_key), None)
+    t = next((x for x in [*ds.whole, *ds.pending_whole] if x.key == tx_key), None)
     with state.read() as con:
-        if not con.execute("SELECT 1 FROM transactions WHERE tx_key=?", (tx_key,)).fetchone():
+        if not corrections.tx_exists(con, tx_key):
             raise ApiError(404, "not_found", "no such transaction")
         ex = explain_mod.explain(con, state.store, tx_key)
         parts = splits_mod.get_split(con, tx_key)
@@ -238,14 +251,23 @@ def detail(tx_key: str, snap: Snapshot = Depends(get_member_snapshot), state: Ap
     ex["override"] = {"category": ov[0], "note": ov[1]} if ov else None
     ex["transfer_link"] = {"id": link[0], "out": link[1], "in": link[2], "method": link[3], "confidence": link[4]} if link else None
     ex["same_merchant_count"] = same_merchant
-    ex["item"] = _item(ds, t, _flags(snap, state)) if t else None
+    ex["item"] = _item(ds, t, _flags(snap, state), spend=True) if t else None
     return ex
 
 
 # ---------------------------------------------------------------- category fixes
 
-def _merchant_key(con, tx_key: str) -> str:
+def _pending_mkey(con, state: AppState, tx_key: str) -> str:
+    """The merchant key of a card purchase the bank has not debited yet (parsed in memory: it is not in tx_enriched)."""
+    from coach.classify.pending import parsed_pending
+    p = parsed_pending(con, tx_key, state.cfg.memory_dir)
+    return p["merchant_key"] if p else ""
+
+
+def _merchant_key(con, tx_key: str, state: AppState) -> str:
     row = con.execute("SELECT merchant_key FROM tx_enriched WHERE tx_key=?", (tx_key,)).fetchone()
+    if not row:
+        row = (_pending_mkey(con, state, tx_key),)
     if not row or not row[0]:
         raise ApiError(422, "no_merchant_key", "this transaction has no merchant key to correct: fix it for this "
                                                "transaction only, or annotate it")
@@ -277,8 +299,10 @@ def _annotation_parts(state: AppState, req: AnnotationRequest):
         raise ApiError(422, "no_match", "say which transactions: tx_keys or merchant_key")
     if req.tx_keys:
         with state.read() as con:
-            known = {r[0] for r in con.execute(f"SELECT tx_key FROM transactions WHERE tx_key IN ({','.join('?' * len(req.tx_keys))})",
-                                               tuple(req.tx_keys))}
+            marks = ",".join("?" * len(req.tx_keys))
+            known = {r[0] for r in con.execute(f"SELECT tx_key FROM transactions WHERE tx_key IN ({marks}) UNION "
+                                               f"SELECT tx_key FROM pending_card_purchases WHERE tx_key IN ({marks})",
+                                               tuple(req.tx_keys) * 2)}
         unknown = [k for k in req.tx_keys if k not in known]
         if unknown:
             raise ApiError(422, "unknown_transaction", f"{len(unknown)} transaction key(s) do not exist (first: {unknown[0][:24]}...)")
@@ -340,7 +364,14 @@ def resolved_txs(state: AppState) -> list:
     """Every transaction with its category before memory (what annotations match on): resolved once per dataset snapshot."""
     def load():
         with state.heavy() as con:
-            return txmatch.load_txs(con)
+            booked = txmatch.load_txs(con)
+            from coach.classify.pending import categorised_pending
+            # card purchases not debited yet match annotations like booked lines (pre-memory category, no operation date)
+            pend = [dict(tx_key=r["tx_key"], key=r["key"], desc=r["desc"], date=r["date"], amount=r["amount"],
+                         category=r["pre_category"], op_date=None, aliases=(), account=r["account"], merchant=r["merchant"])
+                    for r in categorised_pending(con, annotations=[], memory_dir=state.cfg.memory_dir)
+                    if r.get("split_index") in (None, 0)]
+            return booked + pend
     return state.snapshot().once("resolved_txs", load)
 
 
@@ -359,7 +390,9 @@ def _annotation_effect(state: AppState, model, category: Optional[str] = None) -
     def keys_of(con):
         if "tx_keys" in match:
             return list(match["tx_keys"])
-        return [r[0] for r in con.execute("SELECT tx_key FROM tx_enriched WHERE merchant_key REGEXP ?", (match["merchant_key"],))]
+        rx = re.compile(match["merchant_key"], re.I)
+        return [r[0] for r in con.execute("SELECT tx_key FROM tx_enriched WHERE merchant_key REGEXP ?", (match["merchant_key"],))] + \
+               [k for (k,) in con.execute("SELECT tx_key FROM pending_card_purchases") if rx.search(_pending_mkey(con, state, k))]
 
     before, after = simulate.simulate_write(state, keys_of, lambda con: None, annotations_after=_with_annotation(R.load_annotations(state.cfg.memory_dir), new))
     target = category or new.get("category") or ""
@@ -394,8 +427,10 @@ def _with_warnings(out: dict, warnings: list, msgs: list) -> dict:
     return out
 
 
-def _merchant_tx_keys(con, mkey: str) -> list[str]:
-    return [r[0] for r in con.execute("SELECT tx_key FROM tx_enriched WHERE merchant_key=?", (mkey,))]
+def _merchant_tx_keys(con, mkey: str, state: AppState) -> list[str]:
+    """Booked lines of the merchant, then its pending card purchases."""
+    keys = [r[0] for r in con.execute("SELECT tx_key FROM tx_enriched WHERE merchant_key=?", (mkey,))]
+    return keys + [k for (k,) in con.execute("SELECT tx_key FROM pending_card_purchases") if _pending_mkey(con, state, k) == mkey]
 
 
 @router.post("/transactions/category", summary="Fix a category: this transaction, this merchant, or a memory annotation (dry_run=true: preview)")
@@ -405,19 +440,18 @@ def change_category(req: CategoryChange, dry_run: bool = False, snap: Snapshot =
     if req.category not in CATEGORIES:
         raise ApiError(422, "unknown_category", f"unknown category {req.category!r}")
     with state.read() as con:
-        row = con.execute("SELECT amount FROM transactions WHERE tx_key=?", (req.tx_key,)).fetchone()
-        if not row:
+        if not corrections.tx_exists(con, req.tx_key):
             raise ApiError(404, "not_found", "no such transaction")
         mkey = None if req.scope == "transaction" or (req.scope == "memory" and req.match == "transaction") \
-            else _merchant_key(con, req.tx_key)
-    split = any(x.key == req.tx_key and x.source == "split" for x in snap.ds.whole)
+            else _merchant_key(con, req.tx_key, state)
+    split = any(x.key == req.tx_key and x.source == "split" for x in [*snap.ds.whole, *snap.ds.pending_whole])
     if req.scope in ("transaction", "merchant"):
         if req.scope == "transaction":
             keys_of = lambda con: [req.tx_key]                                            # noqa: E731
             apply = lambda con: corrections.set_override(con, req.tx_key, req.category, req.note, commit=False)   # noqa: E731
         else:
-            keys_of = lambda con: _merchant_tx_keys(con, mkey)                            # noqa: E731
-            apply = lambda con: corrections.correct_merchant(con, mkey, req.category, exact=True, commit=False)   # noqa: E731
+            keys_of = lambda con: _merchant_tx_keys(con, mkey, state)                            # noqa: E731
+            apply = lambda con: corrections.correct_merchant(con, mkey, req.category, exact=True, commit=False, listed=True)   # noqa: E731
         before, after = simulate.simulate_write(state, keys_of, apply)
         eff = simulate.summarise(before, after, req.category)
         if mkey:
@@ -433,7 +467,7 @@ def change_category(req: CategoryChange, dry_run: bool = False, snap: Snapshot =
                 if req.scope == "transaction":
                     corrections.set_override(con, req.tx_key, req.category, req.note)
                 else:
-                    corrections.correct_merchant(con, mkey, req.category, exact=True)
+                    corrections.correct_merchant(con, mkey, req.category, exact=True, listed=True)
         return {"dry_run": dry_run, "scope": req.scope, "category": req.category, "changed": changed, "affected": eff,
                 "diff": "", "warnings": warns, "warnings_msg": warns_msg}
     # memory annotation

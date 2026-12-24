@@ -47,7 +47,10 @@ class Page(BaseModel):
 
 class TxOut(BaseModel):
     tx_key: str
-    date: str
+    date: str                               # the purchase date (the day the card was used)
+    purchase_date: Optional[str] = None
+    booked_date: Optional[str] = None       # None: the bank has not debited it yet
+    pending: bool = False
     amount: Money
     category: str
     source: str
@@ -80,6 +83,8 @@ class TxTotals(BaseModel):
     outflow: Money
     spending: Money                     # the cash flow's spending: net of refunds, no transfers / income / savings
     by_category: list[CategoryTotal]
+    pending_count: int                  # card purchases not debited yet, counted above and left out of the CSV export
+    pending_sum: Money
 
 
 class TxList(Page):

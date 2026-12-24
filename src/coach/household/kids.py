@@ -211,16 +211,19 @@ def kid_report(ds: Dataset, con, member: str, months: int = WINDOW_MONTHS) -> di
     for t, src, _ in extra_rows:
         by_source[src] += t.amount_c
     total_in = pocket_c + extra_c
-    spend = [t for t in mine if t.month in win and (is_spending(t.category) or t.category == "income.refund")]
+    # spending by purchase month (a deferred-debit card line counts when it was bought), card purchases not yet debited included
+    spend_all = [t for t in [*mine, *(p for p in ds.pending if p.person == member)]
+                 if is_spending(t.category) or t.category == "income.refund"]
+    spend = [t for t in spend_all if t.spend_month in win]
     spent_c = -sum(t.amount_c for t in spend)
     cats: dict = defaultdict(lambda: [0, 0])
     per_month: dict = defaultdict(int)
     for t in spend:
         cats[t.category][0] += -t.amount_c
         cats[t.category][1] += 1
-        per_month[t.month] += -t.amount_c
+        per_month[t.spend_month] += -t.amount_c
     cur = month_key(ds.today)
-    to_date = -sum(t.amount_c for t in mine if t.month == cur and (is_spending(t.category) or t.category == "income.refund"))
+    to_date = -sum(t.amount_c for t in spend_all if t.spend_month == cur)
     owned = _owned_accounts(ds, member)
     bal = balance_trend(ds, member, win)
     n = len(win)

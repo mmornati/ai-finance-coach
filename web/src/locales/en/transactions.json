@@ -46,7 +46,11 @@
     "in": "In",
     "out": "Out",
     "spent": "Spent",
-    "spentHint": "Spending net of refunds: transfers, income and savings are left out"
+    "spentHint": "Spending net of refunds: transfers, income and savings are left out",
+    "pending_one": "Includes {{count}} purchase not debited yet ({{amount}}), left out of the CSV export.",
+    "pending_other": "Includes {{count}} purchases not debited yet ({{amount}}), left out of the CSV export.",
+    "byBooking": "By booking date, as the cash flow counts them.",
+    "showByPurchase": "Show by purchase date"
   },
   "emptyTitle": "No transaction matches",
   "emptyBody": "Try removing a filter.",
@@ -56,7 +60,9 @@
   "row": {
     "transfer": "transfer",
     "attributedTo": "Attributed to",
-    "split": "split"
+    "split": "split",
+    "pending": "to be debited",
+    "debitedOn": "debited on {{date}}"
   },
   "byCategory": {
     "title": "By category",

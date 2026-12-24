@@ -27,7 +27,9 @@
     "lumpy": "irregolare",
     "lumpyTitle": "Stagionale: servono 12 mesi coperti",
     "months": "{{n}} mesi",
-    "noFairAverage": "nessuna media affidabile"
+    "noFairAverage": "nessuna media affidabile",
+    "usualAtDay": "di solito {{amount}} al giorno {{day}}",
+    "pending": "{{amount}} non ancora addebitati"
   },
   "detail": {
     "back": "Categorie",

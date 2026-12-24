@@ -39,12 +39,23 @@ def parse_parts(tokens: list[str]) -> list[tuple[str, str | None, str | None]]:
     return out
 
 
+def _resolve(con, ref: str) -> str:
+    """The exact key of a booked line or of a pending card purchase, else the usual (partial) reference lookup."""
+    from coach.classify.corrections import tx_exists
+    return ref if tx_exists(con, ref) else resolve_tx(con, ref)
+
+
+def _amount(con, key: str) -> float:
+    return con.execute("SELECT amount FROM transactions WHERE tx_key=? UNION ALL "
+                       "SELECT amount FROM pending_card_purchases WHERE tx_key=?", (key, key)).fetchone()[0]
+
+
 def set_split(con, tx_ref: str, tokens: list[str]) -> list[tuple[float, str, str | None]]:
     try:
-        key = resolve_tx(con, tx_ref)
+        key = _resolve(con, tx_ref)
     except TransferError as e:
         raise SplitError(str(e))
-    total = con.execute("SELECT amount FROM transactions WHERE tx_key=?", (key,)).fetchone()[0]
+    total = _amount(con, key)
     tc = _cents(total)
     if tc == 0:
         raise SplitError("a zero-amount transaction cannot be split")
@@ -83,7 +94,7 @@ def set_split(con, tx_ref: str, tokens: list[str]) -> list[tuple[float, str, str
 
 
 def clear_split(con, tx_ref: str) -> int:
-    key = resolve_tx(con, tx_ref)
+    key = _resolve(con, tx_ref)
     n = con.execute("DELETE FROM tx_splits WHERE tx_key=?", (key,)).rowcount
     con.commit()
     return n

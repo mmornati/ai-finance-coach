@@ -18,7 +18,7 @@ import { cn, debounce, download } from "@/lib/utils";
 import type { CategoryTotal, TxItem, TxList } from "@/api/types";
 
 const PAGE = 60;
-const KEYS = ["q", "date_from", "date_to", "account", "owner", "purpose", "category", "group", "merchant", "entity", "amount_min", "amount_max", "direction", "tag", "source", "event", "exclude_transfers", "sort"] as const;
+const KEYS = ["q", "date_from", "date_to", "account", "owner", "purpose", "category", "group", "merchant", "entity", "amount_min", "amount_max", "direction", "tag", "source", "event", "exclude_transfers", "sort", "date_basis"] as const;
 
 function presets(): { id: string; label: ParseKeys<"transactions">; from: string; to: string }[] {
   const d = new Date();
@@ -212,6 +212,12 @@ export default function Transactions() {
           <div><span className="text-muted">{t("totals.in")}</span> <Money v={totals.income} colored className="font-semibold" /></div>
           <div><span className="text-muted">{t("totals.out")}</span> <Money v={totals.outflow} colored className="font-semibold" /></div>
           <div title={t("totals.spentHint")}><span className="text-muted">{t("totals.spent")}</span> <Money v={totals.spending} className="font-semibold" /></div>
+          {totals.pending_count > 0 && <div className="col-span-full text-xs text-muted">{t("totals.pending", { count: totals.pending_count, amount: fmtMoney(totals.pending_sum) })}</div>}
+          {f.date_basis === "booking" && (
+            <div className="col-span-full text-xs text-muted">
+              {t("totals.byBooking")} <button type="button" className="text-accent hover:underline" onClick={() => set({ date_basis: "" })}>{t("totals.showByPurchase")}</button>
+            </div>
+          )}
         </div>
       )}
       {totals && totals.by_category.length > 1 && (
@@ -283,6 +289,8 @@ export function TxTable({ items, onOpen, personName }: { items: TxItem[]; onOpen
                   <span className="block truncate text-sm font-medium">{t.entity}</span>
                   <span className="block truncate text-xs text-muted sm:hidden">{catLabel(t.category)} · {t.account_label}</span>
                   <span className="hidden truncate text-xs text-faint sm:block">{t.description}</span>
+                  {t.pending ? <Badge tone="warn" className="mt-0.5">{tr("row.pending")}</Badge>
+                    : t.booked_date && t.booked_date !== t.date && <span className="block truncate text-xs text-faint">{tr("row.debitedOn", { date: fmtDate(t.booked_date, "dayMonth") })}</span>}
                 </span>
                 <span className="num col-start-2 row-start-1 text-right text-sm font-semibold sm:col-start-4"><Money v={t.amount} colored signed /></span>
                 <span className="hidden min-w-0 sm:block">

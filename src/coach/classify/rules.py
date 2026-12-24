@@ -338,6 +338,28 @@ def resolve(con, tx_key, tx_type, mkey, rules: dict | None = None, linked: bool 
     return "other.uncategorized", "none"
 
 
+def key_aliases(con) -> dict[str, list[str]]:
+    """new tx_key -> its older keys (re-keyed rows), so annotations written against an old key keep matching."""
+    aliases: dict[str, list[str]] = {}
+    for old, new in con.execute("SELECT old_key, new_key FROM tx_key_remap"):
+        aliases.setdefault(new, []).append(old)
+    return aliases
+
+
+def entity_names(con) -> dict[str, str]:
+    """merchant key -> the canonical entity name it belongs to."""
+    return {k: n for k, n in con.execute("""SELECT a.merchant_key, e.name FROM merchant_aliases a
+                                            JOIN merchant_entities e ON e.id=a.entity_id""")}
+
+
+def split_parts(con) -> dict[str, list]:
+    """tx_key -> [(amount, category, note)] of its split parts."""
+    splits: dict[str, list] = {}
+    for k, amt, cat, note in con.execute("SELECT tx_key, amount, category, note FROM tx_splits ORDER BY id"):
+        splits.setdefault(k, []).append((amt, cat, note))
+    return splits
+
+
 def resolved_rows(con, rules: dict | None = None, include_excluded: bool = False, use_splits: bool = True,
                   only_tx_keys=None, only_merchant_keys=None, ignore: frozenset = frozenset()):
     """Yield one dict per transaction with its category BEFORE memory annotations (``category``/``source``), plus
@@ -354,15 +376,8 @@ def resolved_rows(con, rules: dict | None = None, include_excluded: bool = False
     excluded = set() if include_excluded else {r[0] for r in con.execute("SELECT uid FROM accounts WHERE exclude=1 OR needs_review=1")}
     linked = {k for r in con.execute("SELECT out_tx_key, in_tx_key FROM transfer_links") for k in r}
     linked |= {r[0] for r in con.execute("SELECT funding_tx_key FROM settlement_links")}
-    aliases: dict[str, list[str]] = {}
-    for old, new in con.execute("SELECT old_key, new_key FROM tx_key_remap"):
-        aliases.setdefault(new, []).append(old)
-    entity = {k: n for k, n in con.execute("""SELECT a.merchant_key, e.name FROM merchant_aliases a
-                                              JOIN merchant_entities e ON e.id=a.entity_id""")}
-    splits: dict[str, list] = {}
-    if use_splits:
-        for k, amt, cat, note in con.execute("SELECT tx_key, amount, category, note FROM tx_splits ORDER BY id"):
-            splits.setdefault(k, []).append((amt, cat, note))
+    aliases, entity = key_aliases(con), entity_names(con)
+    splits = split_parts(con) if use_splits else {}
     for tx_key, bdate, amount, ttype, mkey, mname, desc, op_date, account_uid, purpose, bank in rows:
         if account_uid in excluded or (only_tx_keys is not None and tx_key not in only_tx_keys) \
                 or (only_merchant_keys is not None and mkey not in only_merchant_keys):
@@ -408,25 +423,35 @@ def categorised(con, rules: dict | None = None, annotations: list[dict] | None =
         annotations = load_annotations(memory_dir)
     mortgages = mortgage_matchers(memory_dir)
     for r in resolved_rows(con, rules, include_excluded, use_splits, only_tx_keys, only_merchant_keys):
-        cat, src = r["category"], r["source"]
-        if mortgages and r["type"] == "loan_payment" and src == "type_rule" and cat == "debt.loan_repayment" and r["purpose"] != "rental" \
-                and any(rx.search(r["key"] or "") or rx.search(r["desc"] or "") for rx in mortgages):
-            cat = "housing.mortgage"                       # the liability file says this payment is the mortgage
-        pre_cat, pre_src = cat, src                       # before the memory annotations (for explanations and previews)
-        ann = annotation_for(annotations, r["tx_key"], r["key"], r["desc"], r["date"], r["amount"], cat,
-                             r["op_date"], aliases=r["aliases"])
-        if ann and ann.get("category"):
-            cat, src = ann["category"], "memory"
-        base = dict(tx_key=r["tx_key"], date=r["date"], amount=r["amount"], type=r["type"], key=r["key"],
-                    merchant=r["merchant"], entity=r["entity"], category=cat, source=src, desc=r["desc"],
-                    pre_category=pre_cat, pre_source=pre_src, annotation=ann.get("id") if ann else None,
-                    tags=set(ann.get("tags", [])) if ann else set(),
-                    event=ann.get("event") if ann else None,
-                    asset=ann.get("asset") if ann else None, account=r["account"], bank=r["bank"])
-        parts = r["splits"]
-        if parts:
-            for i, (amt, scat, note) in enumerate(parts):
-                yield {**base, "amount": amt, "category": scat, "source": "split", "split_index": i,
-                       "split_of": r["amount"], "note": note, "tags": set(base["tags"])}
-        else:
-            yield base
+        yield from finalise_row(r, annotations, mortgages)
+
+
+def finalise_row(r: dict, annotations: list[dict], mortgages=(), fallback=None, extra_tags=()):
+    """From a resolved row (see :func:`resolved_rows`) to the final dict(s) of :func:`categorised`: mortgage match, memory
+    annotation, tags / event, then the split parts. `fallback(row) -> category | None` is asked when nothing decided
+    (source ``"none"``, no annotation category) and `extra_tags` are added to every yielded dict: used for pending
+    card purchases, which are not on the booked path."""
+    cat, src = r["category"], r["source"]
+    if mortgages and r["type"] == "loan_payment" and src == "type_rule" and cat == "debt.loan_repayment" and r["purpose"] != "rental" \
+            and any(rx.search(r["key"] or "") or rx.search(r["desc"] or "") for rx in mortgages):
+        cat = "housing.mortgage"                       # the liability file says this payment is the mortgage
+    pre_cat, pre_src = cat, src                       # before the memory annotations (for explanations and previews)
+    ann = annotation_for(annotations, r["tx_key"], r["key"], r["desc"], r["date"], r["amount"], cat,
+                         r["op_date"], aliases=r["aliases"])
+    if ann and ann.get("category"):
+        cat, src = ann["category"], "memory"
+    elif src == "none" and fallback is not None and (hit := fallback(r)):
+        cat, src = hit, "history"
+    base = dict(tx_key=r["tx_key"], date=r["date"], amount=r["amount"], type=r["type"], key=r["key"],
+                merchant=r["merchant"], entity=r["entity"], category=cat, source=src, desc=r["desc"],
+                pre_category=pre_cat, pre_source=pre_src, annotation=ann.get("id") if ann else None,
+                tags=(set(ann.get("tags", [])) if ann else set()) | set(extra_tags),
+                event=ann.get("event") if ann else None,
+                asset=ann.get("asset") if ann else None, account=r["account"], bank=r["bank"])
+    parts = r["splits"]
+    if parts:
+        for i, (amt, scat, note) in enumerate(parts):
+            yield {**base, "amount": amt, "category": scat, "source": "split", "split_index": i,
+                   "split_of": r["amount"], "note": note, "tags": set(base["tags"])}
+    else:
+        yield base

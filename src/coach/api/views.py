@@ -9,11 +9,12 @@ import datetime as dt
 import hashlib
 from typing import Optional
 
-from coach.analytics.averages import category_averages, spending_txs
+from coach.analytics.averages import category_averages, pending_in, spend_months, spending_txs
 from coach.analytics.common import (Scope, add_months_key, div_cents, last_closed_month, money_str, month_key,
                                     month_start, note, split_notes, to_cents)
 from coach.analytics.coverage import last_n
 from coach.analytics.dataset import Dataset, is_income, is_spending, is_transfer
+from coach.analytics.deferred import deferred_summary, usual_by_category
 from coach.classify import rules as R
 from coach.i18n_msg import server_msg, server_msg_or_none
 
@@ -122,27 +123,25 @@ def balances(ds: Dataset, scope: Optional[Scope] = None) -> dict:
 
 # ---------------------------------------------------------------- categories
 
-def _month_sums(txs, cats_filter) -> dict[str, dict[str, int]]:
-    out: dict[str, dict[str, int]] = {}
-    for t in txs:
-        if cats_filter(t.category):
-            row = out.setdefault(t.category, {})
-            row[t.month] = row.get(t.month, 0) - t.amount_c
-    return out
-
-
 def month_categories(ds: Dataset, scope: Optional[Scope], month: Optional[str] = None, window: Optional[int] = None) -> dict:
-    """Spending of one month per category next to the coverage-aware monthly average."""
+    """Spending of one month per category (purchase date, card purchases not yet debited included) next to the
+    coverage-aware monthly average."""
     month = month or month_key(ds.today)
     av = category_averages(ds, scope, window)
     avg = {c.category: c for c in av.categories}
-    sp = [t for t in spending_txs(ds, scope) if t.month == month]
+    sp = [t for t in spending_txs(ds, scope, with_pending=True) if t.spend_month == month]
     per: dict[str, list[int]] = {}
     for t in sp:
         row = per.setdefault(t.category, [0, 0, 0])
         row[0] -= t.amount_c
         row[1] -= t.amount_c if t.is_one_off else 0
         row[2] += 1
+    current = month == month_key(ds.today)
+    usual = usual_by_category(ds, scope, ds.today.day) if current else None
+    pend: dict[str, int] = {}
+    for t in pending_in(ds, scope):
+        if t.spend_month == month and t.category in per:
+            pend[t.category] = pend.get(t.category, 0) - t.amount_c
     rows = []
     total = 0
     for cat, (spent, one_off, n) in per.items():
@@ -150,13 +149,19 @@ def month_categories(ds: Dataset, scope: Optional[Scope], month: Optional[str] =
         total += spent
         rows.append({"category": cat, "group": cat.split(".")[0], "spent": money_str(spent),
                      "one_off": money_str(one_off), "n_tx": n,
+                     "usual_to_date": money_str(usual[1].get(cat, 0)) if usual else None,
+                     "pending": money_str(pend.get(cat, 0)),
                      "monthly_avg": money_str(a.monthly_avg_c) if a else None,
                      "avg_months": a.n_months if a else 0, "low_confidence": bool(a and a.low_confidence)})
     rows.sort(key=lambda r: -to_cents(r["spent"]))
     groups: dict[str, int] = {}
     for r in rows:
         groups[r["group"]] = groups.get(r["group"], 0) + to_cents(r["spent"])
-    return {"month": month, "partial": month == month_key(ds.today), "as_of": ds.today.isoformat(),
+    return {"month": month, "partial": current, "as_of": ds.today.isoformat(),
+            "day": ds.today.day if current else None,
+            "run_so_far": money_str(sum(-t.amount_c for t in sp if not t.is_one_off)),
+            "usual_to_date": money_str(usual[0]) if usual else None,
+            "deferred": [_deferred_row(c) for c in deferred_summary(ds, scope)],
             "total_spent": money_str(total), "household_monthly_avg": money_str(av.household_monthly_avg_c)
             if av.household_monthly_avg_c is not None else None,
             "household_avg_months": len(av.household_months),
@@ -164,6 +169,13 @@ def month_categories(ds: Dataset, scope: Optional[Scope], month: Optional[str] =
             "groups": sorted(({"group": g, "spent": money_str(v)} for g, v in groups.items()),
                              key=lambda x: -to_cents(x["spent"])),
             "coverage": av.coverage.to_dict()}
+
+
+def _deferred_row(c) -> dict:
+    return {"account": c.account, "pending_total": money_str(c.pending_total_c), "n": c.n, "from": c.first.isoformat(),
+            "to": c.last.isoformat(), "next_debit": c.next_debit.isoformat() if c.next_debit else None,
+            "balance": money_str(c.balance_c), "left_after": money_str(c.left_after_c),
+            "balance_date": c.balance_as_of.isoformat() if c.balance_as_of else None}
 
 
 def group_average(ds: Dataset, scope: Optional[Scope], group: str) -> Optional[dict]:
@@ -176,13 +188,13 @@ def group_average(ds: Dataset, scope: Optional[Scope], group: str) -> Optional[d
     carriers: set[str] = set()
     for leaf in leaves:
         carriers |= set(ds.carriers_split(leaf, scope)[0])
-    covered = ds.coverage.common_months(sorted(carriers)) if carriers else []
+    covered = spend_months(ds, ds.coverage.common_months(sorted(carriers))) if carriers else []
     ms = last_n(covered, ds.settings.average_window_months)
     if not ms:
         return None
     mset = set(ms)
-    run = -sum(t.amount_c for t in txs if t.month in mset and not t.is_one_off)
-    allv = -sum(t.amount_c for t in txs if t.month in mset)
+    run = -sum(t.amount_c for t in txs if t.spend_month in mset and not t.is_one_off)
+    allv = -sum(t.amount_c for t in txs if t.spend_month in mset)
     return {"monthly": money_str(div_cents(run, len(ms))), "monthly_with_one_offs": money_str(div_cents(allv, len(ms))),
             "n_months": len(ms), "months": ms, "accounts": [ds.label(u) for u in sorted(carriers)], "ignored_accounts": [],
             "lumpy": False, "low_confidence": len(ms) < ds.settings.average_min_months}
@@ -191,13 +203,19 @@ def group_average(ds: Dataset, scope: Optional[Scope], group: str) -> Optional[d
 def category_overview(ds: Dataset, scope: Optional[Scope]) -> dict:
     av = category_averages(ds, scope)
     cur, prev = month_key(ds.today), last_closed_month(ds.today)
-    sp = spending_txs(ds, scope)
+    sp = spending_txs(ds, scope, with_pending=True)
     this_m: dict[str, int] = {}
     last_m: dict[str, int] = {}
+    usual = usual_by_category(ds, scope, ds.today.day)
+    usual_c = usual[1] if usual else {}
+    pend: dict[str, int] = {}
+    for t in pending_in(ds, scope):
+        if t.spend_month == cur:
+            pend[t.category] = pend.get(t.category, 0) - t.amount_c
     for t in sp:
-        if t.month == cur:
+        if t.spend_month == cur:
             this_m[t.category] = this_m.get(t.category, 0) - t.amount_c
-        elif t.month == prev:
+        elif t.spend_month == prev:
             last_m[t.category] = last_m.get(t.category, 0) - t.amount_c
     rows = []
     seen = set()
@@ -206,12 +224,16 @@ def category_overview(ds: Dataset, scope: Optional[Scope]) -> dict:
         rows.append({"category": c.category, "group": c.category.split(".")[0], "monthly_avg": money_str(c.monthly_avg_c),
                      "monthly_avg_with_one_offs": money_str(c.monthly_avg_with_one_offs_c), "n_months": c.n_months,
                      "low_confidence": c.low_confidence, "lumpy": c.lumpy, "this_month": money_str(this_m.get(c.category, 0)),
-                     "last_month": money_str(last_m.get(c.category, 0)), "accounts": c.accounts})
+                     "last_month": money_str(last_m.get(c.category, 0)), "accounts": c.accounts,
+                     "usual_to_date": money_str(usual_c.get(c.category, 0)) if usual else None,
+                     "pending": money_str(pend.get(c.category, 0))})
     for cat in sorted(set(this_m) | set(last_m)):
         if cat not in seen:
             rows.append({"category": cat, "group": cat.split(".")[0], "monthly_avg": None, "monthly_avg_with_one_offs": None,
                          "n_months": 0, "low_confidence": True, "lumpy": False, "this_month": money_str(this_m.get(cat, 0)),
-                         "last_month": money_str(last_m.get(cat, 0)), "accounts": []})
+                         "last_month": money_str(last_m.get(cat, 0)), "accounts": [],
+                         "usual_to_date": money_str(usual_c.get(cat, 0)) if usual else None,
+                         "pending": money_str(pend.get(cat, 0))})
     gm_this: dict[str, int] = {}
     gm_last: dict[str, int] = {}
     for cat, v in this_m.items():
@@ -225,7 +247,8 @@ def category_overview(ds: Dataset, scope: Optional[Scope]) -> dict:
                        "low_confidence": bool(ga and ga["low_confidence"]), "this_month": money_str(gm_this.get(g, 0)),
                        "last_month": money_str(gm_last.get(g, 0))})
     groups.sort(key=lambda x: -(to_cents(x["monthly_avg"]) if x["monthly_avg"] else 0))
-    return {"as_of": ds.today.isoformat(), "categories": rows, "groups": groups, "unavailable": av.unavailable,
+    return {"as_of": ds.today.isoformat(), "day": ds.today.day, "categories": rows, "groups": groups,
+            "unavailable": av.unavailable,
             "household_monthly_avg": money_str(av.household_monthly_avg_c) if av.household_monthly_avg_c is not None else None,
             "household_months": av.household_months, "coverage": av.coverage.to_dict()}
 
@@ -240,23 +263,28 @@ def category_detail(ds: Dataset, scope: Optional[Scope], cat_id: str, months: in
     sign = 1 if kind == "income" else -1                      # income is shown positive, spending positive too
     txs = [t for t in ds.txs_in(scope) if t.category in set(leaves)
            and (kind != "spending" or not t.is_saved)]
-    if kind == "spending":
-        txs = [t for t in txs]
+    if kind == "spending":                                    # spending: by purchase date, card purchases not yet debited included
+        txs += [t for t in pending_in(ds, scope) if t.category in set(leaves) and not t.is_saved]
+
+    def mon(t) -> str:
+        return t.spend_month if kind == "spending" else t.month
     cur = month_key(ds.today)
     # coverage: months fully covered by the accounts that carry the category (major ones narrow the window)
     carriers: set[str] = set()
     for leaf in leaves:
         carriers |= set(ds.carriers_split(leaf, scope)[0])
     covered = ds.coverage.common_months(sorted(carriers)) if carriers else []
+    if kind == "spending":
+        covered = spend_months(ds, covered)
     cset = set(covered)
-    first = min((t.month for t in txs), default=None)
+    first = min((mon(t) for t in txs), default=None)
     series = []
     if first:
         lo = max(first, add_months_key(cur, -(months - 1)))
         m = lo
         by_m: dict[str, list] = {}
         for t in txs:
-            by_m.setdefault(t.month, []).append(t)
+            by_m.setdefault(mon(t), []).append(t)
         while m <= cur:
             items = by_m.get(m, [])
             tot = sign * sum(t.amount_c for t in items)
@@ -290,7 +318,7 @@ def category_detail(ds: Dataset, scope: Optional[Scope], cat_id: str, months: in
     lo12 = add_months_key(cur, -11)
     by_e: dict[str, dict] = {}
     for t in txs:
-        if t.month < lo12:
+        if mon(t) < lo12:
             continue
         e = by_e.setdefault(t.entity, {"entity": t.entity, "total": 0, "one_off": 0, "n_tx": 0, "last_date": t.date,
                                        "accounts": set(), "categories": set()})

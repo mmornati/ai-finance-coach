@@ -11,6 +11,9 @@ For a calendar year Y (default: the year of the last closed month):
                  savings left out), each average over the months fully covered by the accounts carrying the category in
                  that year (coverage model). A category with no covered month in one of the years is listed under
                  ``not_comparable``; averages over fewer than 12 months are flagged ``partial``.
+The spending of `by_event`, `top_entities` and `changes` is by purchase date (``Tx.spend_month``: a deferred-debit card
+line counts in the year and month it was bought, card purchases not yet debited included); the cash-flow totals and the
+income stay on booking dates. Category averages use only months whose purchases are all known (``Dataset.spend_ready``).
 """
 from __future__ import annotations
 
@@ -20,6 +23,7 @@ from typing import Optional
 
 from coach.analytics.cashflow import FlowBlock, cashflow
 from coach.analytics.common import (CoverageInfo, Result, Scope, div_cents, last_closed_month, pct)
+from coach.analytics.averages import pending_in
 from coach.analytics.common import non_eur_note, note
 from coach.analytics.dataset import Dataset, Tx, is_income, is_spending
 
@@ -75,11 +79,11 @@ class YearReview(Result):
 
 def _year_avg(ds: Dataset, txs: list[Tx], cat: str, year: int, scope: Optional[Scope]) -> Optional[tuple[int, int]]:
     carriers = ds.carrying_accounts(cat, scope)
-    months = [m for m in ds.coverage.common_months(carriers) if m.startswith(f"{year:04d}-")]
+    months = [m for m in ds.coverage.common_months(carriers) if m.startswith(f"{year:04d}-") and ds.spend_ready(m)]
     if not months:
         return None
     ms = set(months)
-    tot = -sum(t.amount_c for t in txs if t.category == cat and t.month in ms and not t.is_one_off)
+    tot = -sum(t.amount_c for t in txs if t.category == cat and t.spend_month in ms and not t.is_one_off)
     return div_cents(tot, len(months)), len(months)
 
 
@@ -97,10 +101,13 @@ def year_review(ds: Dataset, year: Optional[int] = None, scope: Optional[Scope] 
     complete = sum(1 for r in rows if r.complete)
     partial = end_m < f"{year:04d}-12" or complete < 12
     txs = [t for t in ds.txs_in(scope) if t.date.year == year]
+    # spending by purchase year (a card line of 4 Jan bought on 28 Dec is last year's), with the pending card purchases
+    spend_all = [t for t in [*ds.txs_in(scope), *pending_in(ds, scope)] if is_spending(t.category) and not t.is_saved]
+    spend_y = [t for t in spend_all if t.purchase_date.year == year]
     # events
     ev: dict[str, list[Tx]] = {}
-    for t in txs:
-        if t.event and (is_spending(t.category) or is_income(t.category)) and not t.is_saved:
+    for t in [*spend_y, *(t for t in txs if is_income(t.category))]:
+        if t.event and not t.is_saved:
             ev.setdefault(t.event, []).append(t)
     by_event = []
     for name, ts in sorted(ev.items()):
@@ -111,9 +118,8 @@ def year_review(ds: Dataset, year: Optional[int] = None, scope: Optional[Scope] 
     by_event.sort(key=lambda e: (-e.spending_c, e.event))
     # top merchants
     ents: dict[str, list[Tx]] = {}
-    for t in txs:
-        if is_spending(t.category) and not t.is_saved:
-            ents.setdefault(t.entity or t.mkey, []).append(t)
+    for t in spend_y:
+        ents.setdefault(t.entity or t.mkey, []).append(t)
     tops = []
     for name, ts in ents.items():
         tot = -sum(t.amount_c for t in ts)
@@ -122,8 +128,7 @@ def year_review(ds: Dataset, year: Optional[int] = None, scope: Optional[Scope] 
             tops.append(EntityTotal(name, tot, -sum(t.amount_c for t in ts if t.is_one_off), len(ts), cat))
     tops.sort(key=lambda e: (-e.spending_c, e.entity))
     # category changes
-    spend_all = [t for t in ds.txs_in(scope) if is_spending(t.category) and not t.is_saved]
-    cats = sorted({t.category for t in spend_all if t.date.year in (year, year - 1)})
+    cats = sorted({t.category for t in spend_all if t.purchase_date.year in (year, year - 1)})
     changes, notcomp = [], []
     for c in cats:
         a, b = _year_avg(ds, spend_all, c, year, scope), _year_avg(ds, spend_all, c, year - 1, scope)
@@ -162,6 +167,7 @@ def year_review(ds: Dataset, year: Optional[int] = None, scope: Optional[Scope] 
     cov = ds.coverage.info(uids, [r.month for r in rows if r.complete],
                            "totals over closed months of the year; category averages over covered months of each year",
                            notes)
-    evidence = sorted({k for e in by_event for k in e.evidence} | {t.key for t in txs if t.is_one_off})
+    evidence = sorted({k for e in by_event for k in e.evidence} | {t.key for t in spend_y if t.is_one_off}
+                      | {t.key for t in txs if t.is_one_off and not is_spending(t.category)})
     return YearReview(year, year - 1, partial, len(rows), complete, flow, by_event, tops[:top], inc, dec, notcomp, cov,
                       evidence)

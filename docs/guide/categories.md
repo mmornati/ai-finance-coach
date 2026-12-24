@@ -22,6 +22,11 @@ The header gives **A usual month, whole household**: the average of the months f
 Switch between **Grouped** (by area: Housing, Food, Travel, Transport...) and **Ranked** (all categories, biggest first). **Filter
 categories** narrows the list as you type.
 
+Spending is counted on the **purchase date**, also for a deferred-debit card. For the current month, a category shows **usual by day
+N** (what a usual month had spent by this date) next to what you spent, and "of which X to be debited" for card purchases the bank has
+not debited yet; a row's usual-by-day figure is red only when the gap is more than 10 % and more than 5 EUR. A month is averaged only once the card statements that close it have arrived, so a fresh deferred card can delay the
+usual month for a while.
+
 Two small badges help you read the figures:
 
 - **lumpy**: a seasonal category (flights, lodging, renovation works). Its average needs 12 covered months to mean something.

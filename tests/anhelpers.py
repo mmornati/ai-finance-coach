@@ -33,9 +33,10 @@ def account(uid="a", label="Main", owner="joint", purpose="main", bank="Test Ban
 
 
 def make_ds(txs, accounts=None, today=TODAY, settings=None, balances=None, memory=None, last_sync=None, meta=None,
-            consents=None, history: dict | None = None) -> Dataset:
+            consents=None, history: dict | None = None, pending=None) -> Dataset:
     """`history`: uid -> (first, last) date overrides for the coverage model (an account whose history starts before
-    its first listed transaction, or that was synced after its last one)."""
+    its first listed transaction, or that was synced after its last one). `pending`: Dataset.pending rows (card purchases
+    not yet debited), kept out of `txs` and of the coverage statistics like the real loader does."""
     accounts = accounts or [account()]
     accs = {a.uid: a for a in accounts}
     stats = {}
@@ -52,7 +53,7 @@ def make_ds(txs, accounts=None, today=TODAY, settings=None, balances=None, memor
         bal[uid] = Balance(uid, to_cents(amount), "CLBD", f"{as_of}T08:00:00+00:00", D(as_of) if isinstance(as_of, str) else as_of)
     txs = sorted(txs, key=lambda t: (t.date, t.key))
     return Dataset(today, settings or AnalyticsSettings(), accs, txs, CoverageModel(accs, stats, sync, today),
-                   memory or MemorySnapshot(), bal, meta or {}, consents or [], [])
+                   memory or MemorySnapshot(), bal, meta or {}, consents or [], [], pending=list(pending or []))
 
 
 def monthly(start: str, n: int, amount, category="food.groceries", day=None, account="a", entity=None, **kw) -> list[Tx]:

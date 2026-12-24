@@ -165,7 +165,10 @@ def _check_member(people: People, member: str) -> str:
 
 
 def _tx_row(con, ref: str):
+    from coach.classify.corrections import tx_exists
     from coach.transfers import TransferError, resolve_tx
+    if tx_exists(con, ref):                              # a booked line or a pending card purchase, by its exact key
+        return ref
     try:
         key = resolve_tx(con, ref)
     except TransferError as e:

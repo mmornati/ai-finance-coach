@@ -46,7 +46,12 @@
     "in": "Entrées",
     "out": "Sorties",
     "spent": "Dépensé",
-    "spentHint": "Dépenses moins les remboursements : virements, revenus et épargne exclus"
+    "spentHint": "Dépenses moins les remboursements : virements, revenus et épargne exclus",
+    "pending_one": "Dont {{count}} achat pas encore débité ({{amount}}), absent de l'export CSV.",
+    "pending_many": "Dont {{count}} achats pas encore débités ({{amount}}), absents de l'export CSV.",
+    "pending_other": "Dont {{count}} achats pas encore débités ({{amount}}), absents de l'export CSV.",
+    "byBooking": "Par date de comptabilisation, comme dans les flux de trésorerie.",
+    "showByPurchase": "Afficher par date d'achat"
   },
   "emptyTitle": "Aucune transaction ne correspond",
   "emptyBody": "Essayez de retirer un filtre.",
@@ -56,7 +61,9 @@
   "row": {
     "transfer": "virement",
     "attributedTo": "Attribuée à",
-    "split": "ventilée"
+    "split": "ventilée",
+    "pending": "à débiter",
+    "debitedOn": "débité le {{date}}"
   },
   "byCategory": {
     "title": "Par catégorie",

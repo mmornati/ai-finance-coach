@@ -15,7 +15,7 @@ import { cn } from "@/lib/utils";
 /** Where a category came from (the server sends the code; an unknown code is shown as it is). */
 const SOURCE_KEYS: Record<string, ParseKeys> = {
   override: "tx.source.override", transfer_link: "tx.source.transfer_link", type_rule: "tx.source.type_rule", user: "tx.source.user", rule: "tx.source.rule",
-  entity: "tx.source.entity", llm: "tx.source.llm", llm_web: "tx.source.llm_web", knn: "tx.source.knn", memory: "tx.source.memory", split: "tx.source.split", none: "tx.source.none",
+  entity: "tx.source.entity", llm: "tx.source.llm", llm_web: "tx.source.llm_web", knn: "tx.source.knn", memory: "tx.source.memory", history: "tx.source.history", split: "tx.source.split", none: "tx.source.none",
 };
 
 export function TxPanel({ txKey, onClose }: { txKey: string | null; onClose: () => void }) {

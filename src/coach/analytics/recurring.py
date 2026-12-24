@@ -4,7 +4,9 @@ Algorithm
     1. Take one row per bank transaction (splits merged), skip zero amounts and ``income.refund``.
     2. Group by (direction, key, account). The key is the SEPA creditor id (+ mandate) when the parser found one
        (``tx_parse_meta``), else the canonical merchant entity, else the normalised merchant key.
-    3. For a group, test the cadence on the whole group first. The median gap between consecutive bookings picks the
+    3. For a group, test the cadence on the whole group first, on the PURCHASE dates (`Tx.purchase_date`: a deferred-debit
+       card books every purchase of a month on the debit day, so the booking dates of any shop look monthly); the series
+       keeps the booking dates, so it is projected on the day the money leaves the account. The median gap between consecutive bookings picks the
        candidate cadence; the cadence is accepted when >= 60 % of the gaps are within its tolerance and >= 80 % are
        within it or are a 2x / 3x multiple of it (a skipped occurrence):
 
@@ -255,11 +257,15 @@ def norm_key(text: str) -> str:
     return " ".join(toks) or (text or "")
 
 
-def _group_key(ds: Dataset, t: Tx) -> str:
+def group_key(ds: Dataset, t: Tx) -> str:
+    """The key a payment is grouped by into a series: the SEPA creditor (and mandate), else the payee name without references."""
     meta = ds.parse_meta.get(t.key)
     if meta and meta[0]:
         return f"sepa:{meta[0]}" + (f"/{meta[1]}" if meta[1] else "")
     return norm_key(t.entity or t.mkey or t.key)
+
+
+_group_key = group_key
 
 
 def _kind(direction: str, category: str, tags: set) -> str:
@@ -428,7 +434,7 @@ def _detect_group(ds: Dataset, direction: str, key: str, account: str, txs: list
         return am if am and not (discretionary and am[0] != "fixed") else None
 
     def try_one(c: list[Tx], allow_variable: bool) -> Optional[RecurringSeries]:
-        cad = detect_cadence([t.date for t in c])
+        cad = detect_cadence(sorted(t.purchase_date for t in c))     # the rhythm of the purchases; dates stay booking dates
         if not cad or not accept(len(c), cad[0]):
             return None
         if len(c) == 2 and (ds.today - c[-1].date).days > CADENCES[cad[0]][1][1]:

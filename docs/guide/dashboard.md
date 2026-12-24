@@ -30,6 +30,15 @@ calendar.
     account only has 7 months would understate the average. A month counts only when every account that carries income or spending
     has all its days. See the [coverage model](../analytics.md#coverage-model-the-prerequisite).
 
+A card purchase counts on the day you made it ("by purchase date"), also on a deferred-debit card whose statement is debited later;
+the header reads "day N · by purchase date". The tick marks what a usual month had spent **by this same day**, and the line above
+the bar tells you how much more or less you are than that: red when you are above it, green when below.
+
+If you have a deferred-debit card, a **Deferred-debit cards** block lists, per card, the purchases not yet debited and when they will
+be: "of purchases (date to date) will be debited on [date]". A card with nothing pending is not listed. It
+also shows the card's balance and what is left after the debit. The last one or two days of purchases may be missing: the bank sends
+them once processed. These purchases are not in your balances or cash flow, which stay on the booking date.
+
 ### Savings rate
 
 Computed on **complete months only**: the rate, the net amount against the income, what was **Saved, in total** (money tagged savings or

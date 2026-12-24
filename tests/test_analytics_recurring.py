@@ -328,3 +328,17 @@ def test_a_dismissed_series_is_not_recurring(cfg):
     assert [x.entity for x in recurring.detect_recurring(ds).series] == ["REALSUB"]
     recurring.undismiss_series(con, ids["SHOPCO"])
     assert recurring.dismissed_series(con) == frozenset()
+
+
+def test_deferred_debit_card_purchases_use_the_purchase_date_for_the_rhythm():
+    # a deferred-debit card books every purchase of a month on the debit day (the 4th); the purchase date is in the description
+    # ('FACT ddmmyy'). Irregular shopping (21 to 46 days apart) must not look monthly just because every debit is on the 4th.
+    shop = [("2026-04-04", "120326"), ("2026-05-04", "280326"), ("2026-07-04", "020626"), ("2026-08-04", "230626"),
+            ("2026-09-04", "100826"), ("2026-10-04", "250826")]
+    txs = [tx(b, -76.0, "housing.maintenance_diy", entity="GARDENCO", desc=f"CB GARDENCO FACT {p}") for b, p in shop]
+    assert series_of(txs) == []
+    # a real subscription on the same card (bought on the 12th, debited on the 4th of the next month) stays monthly, and is
+    # projected on the DEBIT day, when the money leaves the account
+    sub = [tx(add_months(D("2026-05-04"), i), -9.99, entity="STREAMCO", desc=f"CB STREAMCO FACT 12{(i + 4):02d}26") for i in range(5)]
+    (s,) = series_of(sub)
+    assert s.cadence == "monthly" and s.next_expected == D("2026-10-05")       # 4 October 2026 is a Sunday: booked on Monday the 5th
