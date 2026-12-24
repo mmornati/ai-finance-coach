@@ -116,7 +116,9 @@ def test_cli_health_exit_codes_and_no_network(cfg, con, capsys, monkeypatch):
     monkeypatch.setattr("coach.ingest.client.requests.request",
                         lambda *a, **k: (_ for _ in ()).throw(AssertionError("network")))
     base = ["--config", str(cfg.config_path), "--insecure"]
-    log(con, "a1", datetime.now(timezone.utc) - timedelta(minutes=5))
+    now = datetime.now(timezone.utc)                           # the CLI reads the real clock: the consent must not depend on NOW
+    con.execute("UPDATE sessions SET valid_until=?", (iso(now + timedelta(days=90)),))
+    log(con, "a1", now - timedelta(minutes=5))
     con.close()
     main(base + ["health"])                                    # green: returns normally (exit 0)
     assert "overall: GREEN" in capsys.readouterr().out
