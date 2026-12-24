@@ -1,7 +1,6 @@
 /* Page views of this documentation site, counted on its author's own server (rum.mornati.net). Sent: the page's
    path, the previous page, the browser language, the window width and how long the page was visible. No cookie, no
-   storage, no identifier; nothing at all when the browser asks not to be tracked (Do Not Track, Global Privacy Control).
-   Source: https://github.com/mmornati/coolify-homeserver/blob/main/images/docs-hits/hit.js */
+   storage, no identifier; nothing at all when the browser asks not to be tracked (Do Not Track, Global Privacy Control). */
 (function () {
   var n = navigator, d = document, w = window, U = 'https://rum.mornati.net/rum/hit';
   if (w.__docsHits) return;
