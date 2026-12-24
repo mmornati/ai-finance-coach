@@ -178,7 +178,8 @@ def test_an_empty_or_loose_term_file_fails_too(tmp_path):
     assert failed(run(p, terms=loose)) == ["hygiene.local"] and "readable by other users" in run(p, terms=loose)["hygiene.local"].detail
 
 
-def test_ci_mode_skips_only_the_real_data_rule_and_says_so(tmp_path, capsys):
+def test_ci_mode_skips_only_the_real_data_rule_and_says_so(tmp_path, capsys, monkeypatch):
+    monkeypatch.setenv("COACH_HYGIENE_TERMS", str(tmp_path / "none.txt"))          # not the term file of the machine that runs the tests
     p = make_project(tmp_path)
     c = run(p, ci=True, terms=tmp_path / "does-not-exist.txt")
     assert failed(c) == [] and c["hygiene.local"].status == "skip" and "--ci" in c["hygiene.local"].detail and "NOT run" in c["hygiene.local"].detail
