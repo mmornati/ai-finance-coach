@@ -12,7 +12,7 @@ rate:
   type: fixed                   # fixed | variable | mixed
   nominal: null                 # e.g. 3.15 (%)
   taeg: null                    # TAEG / TAEG (APR) incl. fees & insurance
-monthly_payment: null           # total debited per month
+monthly_payment: null           # total debited per month (a balloon loan: add balloon_amount, its whole last instalment)
 insurance:
   provider: null                # assurance emprunteur / polizza
   monthly: null

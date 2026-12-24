@@ -342,3 +342,44 @@ def test_deferred_debit_card_purchases_use_the_purchase_date_for_the_rhythm():
     sub = [tx(add_months(D("2026-05-04"), i), -9.99, entity="STREAMCO", desc=f"CB STREAMCO FACT 12{(i + 4):02d}26") for i in range(5)]
     (s,) = series_of(sub)
     assert s.cadence == "monthly" and s.next_expected == D("2026-10-05")       # 4 October 2026 is a Sunday: booked on Monday the 5th
+
+
+# ---------------------------------------------------------------- a monthly pay whose amount varies (commissions)
+
+PAY_DATES = ["2026-01-31", "2026-02-25", "2026-04-02", "2026-04-28", "2026-06-05", "2026-06-30", "2026-07-31", "2026-08-31", "2026-09-30"]
+PAY = [9000, 45000, 5500, 14000, 22000, 8000, 30000, 11000, 16000]          # max / min above 8
+
+
+def _pay(dates=PAY_DATES, amounts=PAY, category="income.salary"):
+    return [tx(d, a, category, entity="ACME") for d, a in zip(dates, amounts)]
+
+
+def test_a_commission_salary_is_a_variable_monthly_series_at_its_lower_quartile():
+    gaps = [(D(b) - D(a)).days for a, b in zip(PAY_DATES, PAY_DATES[1:])]
+    assert min(gaps) == 25 and max(gaps) == 38                               # the drift of an end-of-month pay
+    x, = recurring.detect_recurring(make_ds(_pay())).series
+    assert (x.kind, x.cadence, x.amount_mode, x.n_occurrences, x.status) == ("income", "monthly", "variable", 9, "active")
+    # sorted: 5500, 8000, 9000, 11000 ...: nearest rank of 25 % of 9 = the 3rd
+    assert (x.expected_amount_c, x.amount_low_c, x.amount_high_c) == (900000, 550000, 4500000)
+
+
+def test_only_the_last_twelve_payments_of_a_variable_pay_count():
+    old = [tx(add_months(D("2025-06-30"), i), 100 + 400 * i, "income.salary", entity="ACME") for i in range(4)]
+    recent = [tx(add_months(D("2025-10-30"), i), 5000 + 3000 * (i % 4), "income.salary", entity="ACME") for i in range(12)]
+    x, = recurring.detect_recurring(make_ds(old + recent)).series
+    assert (x.n_occurrences, x.expected_amount_c, x.amount_low_c, x.amount_high_c) == (16, 500000, 500000, 1400000)
+
+
+def test_variable_pay_is_limited_to_its_categories_and_to_a_monthly_rhythm():
+    assert recurring.detect_recurring(make_ds(_pay(category="income.other"))).series == []
+    off = AnalyticsSettings(recurring_variable_income_categories=())
+    assert recurring.detect_recurring(make_ds(_pay(), settings=off)).series == []
+    irregular = ["2026-01-05", "2026-01-20", "2026-04-02", "2026-04-28", "2026-07-20", "2026-07-30", "2026-09-28"]
+    assert not any(x.amount_mode == "variable" for x in recurring.detect_recurring(make_ds(_pay(irregular))).series)
+
+
+def test_a_steady_salary_with_bonus_months_keeps_its_fixed_amount():
+    amounts = [2500, 2500, 4000, 2500, 2500, 6000, 2500, 2500, 2500]
+    dates = [add_months(D("2026-01-28"), i).isoformat() for i in range(9)]
+    x, = recurring.detect_recurring(make_ds(_pay(dates, amounts))).series
+    assert x.expected_amount_c == 250000 and x.amount_mode == "fixed"

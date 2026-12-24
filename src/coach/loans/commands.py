@@ -43,6 +43,7 @@ LOAN_GUIDE = [
     ("insurance.rate_pct", "borrower insurance as a yearly % (instead of a flat amount)"),
     ("insurance.basis", "that % applies to the initial capital or the capital still due (initial / outstanding)"),
     ("insurance.delegated", "insurance delegated to another insurer (true / false)"),
+    ("balloon_amount", "balloon loan: the whole last instalment (EUR, blank = none)"),
     ("deferral.months", "deferral at the start: number of months"), ("deferral.kind", "deferral kind: partial (interest only) / total"),
     ("outstanding", "capital still due (EUR, from your latest statement)"), ("outstanding_as_of", "that capital is as of (YYYY-MM-DD)"),
     ("debited_account", "account the instalment leaves (uid or label)"), ("payment_match", "regex of the payment label in the bank data"),
@@ -151,7 +152,8 @@ def _print_schedule(sch: dict, rows: Optional[list]) -> None:
         print("  `coach loans schedule ID --propose-questions` asks you for them; `coach loans infer ID` suggests values from the payments")
         return
     print(f"schedule ({sch['mode']}{', approximate: variable rate' if sch['approximate'] else ''}): {sch['term_instalments']} instalments of "
-          f"{_m(sch['payment'])} (+ insurance), {sch['first_due']} -> {sch['last_due']}")
+          f"{_m(sch['payment'])} (+ insurance), {sch['first_due']} -> {sch['last_due']}"
+          + (f"; the last one is a balloon of {_m(sch['balloon'])}" if sch.get("balloon") else ""))
     print(f"  capital due today {_m(sch['remaining_capital'])}; {sch['remaining_instalments']} instalment(s) left; next due {sch['next_due'] or '-'}")
     if sch.get("total_interest") is not None:
         print(f"  interest paid to date {_m(sch['interest_paid'])}, remaining {_m(sch['remaining_interest'])}, total {_m(sch['total_interest'])}; "

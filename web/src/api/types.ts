@@ -136,11 +136,11 @@ export interface Series {
 export interface Subscriptions { as_of: string; series: Series[]; totals: { active_monthly: Money; active_yearly: Money; n_active: number; n_missing_contract: number }; by_cadence: Record<string, number>; coverage: Coverage }
 
 export interface ScheduleYear { year: number; instalments: number; interest: Money; principal: Money; insurance: Money; total: Money; partial: boolean }
-export interface ScheduleRow { k: number; due: string; kind: "regular" | "deferral"; interest: Money; principal: Money; insurance: Money; payment: Money; total: Money; balance: Money; made: boolean }
+export interface ScheduleRow { k: number; due: string; kind: "regular" | "deferral" | "balloon"; interest: Money; principal: Money; insurance: Money; payment: Money; total: Money; balance: Money; made: boolean }
 export interface LoanScheduleSummary {
   status: "computed" | "not_computable" | "not_applicable" | "invalid"; mode?: "from_principal" | "from_outstanding" | null; missing?: string[]; missing_msg?: ServerMsg[];
   alternative?: string | null; alternative_msg?: ServerMsg | null; approximate?: boolean;
-  payment?: Money | null; remaining_capital?: Money | null; next_due?: string | null; first_due?: string | null; last_due?: string | null; remaining_instalments?: number; payments_made?: number;
+  payment?: Money | null; balloon?: Money | null; remaining_capital?: Money | null; next_due?: string | null; first_due?: string | null; last_due?: string | null; remaining_instalments?: number; payments_made?: number;
   term_instalments?: number | null; total_interest?: Money | null; total_insurance?: Money | null; total_cost?: Money | null; interest_paid?: Money | null; remaining_interest?: Money | null;
   payment_check?: { status: string; hint?: string; hint_msg?: ServerMsg } | null; outstanding_check?: { status: string; declared: Money; computed: Money; as_of: string; hint: string; hint_msg?: ServerMsg } | null;
   assumptions?: string[]; assumptions_msg?: ServerMsg[]; by_year: ScheduleYear[]; rows?: ScheduleRow[]; rows_count?: number;
@@ -161,7 +161,7 @@ export interface Liability {
   outstanding: Money | null; outstanding_as_of: string | null; outstanding_stale: boolean;
   rate: { type: string | null; nominal: number | null; taeg: number | null; index?: string | null; margin?: number | null; cap?: number | null } | null;
   monthly_payment: Money | null; insurance: { provider: string | null; monthly: Money | null; delegated?: boolean | null; rate_pct?: number | null; basis?: string | null } | null;
-  deferral?: { months: number; kind: "partial" | "total" } | null; debited_account: string | null; debited_account_label: string | null;
+  deferral?: { months: number; kind: "partial" | "total" } | null; balloon_amount?: Money | null; debited_account: string | null; debited_account_label: string | null;
   payment_match: string | null; early_repayment_penalty: string | number | null; first_payment?: Money | null; residual_value: Money | null; mileage_limit_km: number | null; excess_km_fee?: Money | null; initial_km?: number | null;
   odometer?: { date: string; km: number }[]; notes: string | null; documents?: string[];
   /** English labels of the missing fields; `missing_codes` (same order) are the codes the web translates (labels.loanField). */

@@ -146,6 +146,8 @@ previous month becomes ready and its unspent part is carried in.
    a multiple (a skipped occurrence);
 3. amounts: `fixed` when >= 80 % are within +-15 % (`recurring_amount_tolerance`) of the median, or when they move in a few
    steps (price changes); `variable` for bills that vary (`recurring_variable_categories`: energy, water, telecom...);
+   `variable` too for a monthly pay that varies, such as commissions (`recurring_variable_income_categories`: `income.salary`),
+   whatever the spread, with gaps of 20-40 days (pay booked around the end of the month);
    otherwise the group is split into amount clusters and tested again (two subscriptions of one merchant);
 4. >= 3 occurrences (`recurring_min_occurrences`); yearly accepts 2, with confidence <= 0.5, and only for contract-like
    category groups (`recurring_yearly_pair_groups`: two restaurant bills a year apart are a coincidence);
@@ -153,7 +155,7 @@ previous month becomes ready and its unspent part is carried in.
    cadence; the cleaner fix is `coach merchants group`;
 6. `next_expected` = last + one cadence step (calendar months); `status` = `ended` when the last payment is older than
    1.5 x the cadence; `overdue_days` counts days past a missed date; expected amount = median of the last 3 (fixed) or 6
-   (variable) payments, range = smallest / largest of the last 6; yearly cost = |expected| x payments per year;
+   (variable) payments, range = smallest / largest of the last 6 (a variable pay: the lower quartile and the range of the last 12); yearly cost = |expected| x payments per year;
 7. `links`: a contract (`merchant_match`) or a liability (`payment_match`) of the memory matching >= half of the payments;
    `missing_contract` = a subscription / insurance / energy / loan-like series with no link (the feed of E8).
 
@@ -194,7 +196,9 @@ spread evenly; accounts with `purpose=savings` get none; one covered month or le
 between own accounts are series like any other (one per account) and cancel at household level when both legs are
 detected. Band: expected +- `forecast_band_z` (1.28 = about 80 %) x the standard deviation of the monthly variable spend
 x sqrt(days / 30.44), widened by the amount range of variable bills. Flags: `projected_negative`, `at_risk` (only the low
-band < 0), `balance_stale`, `no_balance`, `no_variable_history`. Non-recurring income is not projected (conservative).
+band < 0), `balance_stale`, `no_balance`, `no_variable_history`. Non-recurring income is not projected (conservative). A
+monthly salary with a variable amount is projected at the lower quartile of its last 12 payments, and the band widens to their
+smallest / largest: the forecast stays careful without ignoring the pay.
 
 ## E4-7: budgets
 

@@ -428,6 +428,7 @@ class Liability(Base):
     monthly_payment: Optional[float] = Field(default=None, ge=0)     # total debited per month (LOA / LLD: the monthly rent)
     insurance: Optional[Insurance] = None
     deferral: Optional[Deferral] = None
+    balloon_amount: Optional[float] = Field(default=None, gt=0)      # balloon loan: the WHOLE last instalment (without insurance)
     debited_from: Optional[str] = None
     debited_account: Optional[str] = None      # account uid or label the instalment is debited from (exact; used by the forecast)
     payment_match: Optional[str] = None
@@ -466,6 +467,8 @@ class Liability(Base):
             raise ValueError("first_payment_date is before start_date")
         if self.deferral and self.term_months and self.deferral.months >= self.term_months:
             raise ValueError("the deferral is not shorter than the term")
+        if self.balloon_amount is not None and self.kind not in ("car_loan", "consumer_loan"):
+            raise ValueError("balloon_amount is for a car_loan or a consumer_loan (a lease has residual_value)")
         km = [o.km for o in sorted(self.odometer, key=lambda o: o.date)]
         if any(b < a for a, b in zip(km, km[1:])):
             raise ValueError("odometer readings must not decrease over time")

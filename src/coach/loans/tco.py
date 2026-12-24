@@ -147,6 +147,8 @@ def compute_asset_tco(ds, asset_id: str, as_of: Optional[dt.date] = None) -> dic
                 first = fp_c if fp_c is not None else m_amt_c
                 remaining_months = max(0, l.term_months - 1)
                 tot_fin_c = first + (remaining_months * m_amt_c) + rv_c
+                if getattr(l, "balloon_amount", None):          # the balloon replaces the last instalment
+                    tot_fin_c += to_cents(l.balloon_amount) - m_amt_c
                 financing_total_c += tot_fin_c
             elif l.principal:
                 tot_fin_c = to_cents(l.principal)

@@ -80,6 +80,16 @@ All notable changes. The format follows [Keep a Changelog](https://keepachangelo
 - Cache reads are priced per model (Claude Opus 5.5 0.05x, Claude Fable 5.1 0.025x the input price, 0.1x elsewhere); `claude-haiku-5-5`
   has a price (its cost was logged as unknown). The default model is unchanged.
 
+### Fixed: a monthly salary whose amount varies is part of the forecast (#123)
+- A salary with commissions was dropped when its end-of-month dates drifted (up to 38 days apart) or its amounts spread too far, so the
+  forecast had no income and `low_balance` alerts fired constantly. It is now a monthly income, projected at the lower quartile of its last
+  12 payments (range: the smallest to the largest). On by default for `income.salary`; `recurring_variable_income_categories = []` turns it off.
+
+### Added: loans with a balloon payment (#121)
+- `balloon_amount` on a car or consumer loan is the whole last instalment, without insurance. The schedule, net worth, forecast, calendar,
+  payment checks, `coach loans` and the web app take it into account, with a reminder before it is due. Prepaying or renegotiating such a
+  loan is not modelled, and the app says so.
+
 ## [1.0.1] - 2026-10-18
 
 The `v1.0.0` tag exists, but its release job failed and published nothing: 1.0.1 is the first published release.

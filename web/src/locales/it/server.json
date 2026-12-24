@@ -425,6 +425,7 @@
     "noRateFits": "nessun tasso va bene: le rate sulla durata sommano meno del capitale (capitale o durata sbagliati?)",
     "noTermFits": "la rata non copre gli interessi sul capitale: capitale, tasso o rata sbagliati",
     "allRecorded": "capitale, tasso e durata sono tutti registrati: niente da dedurre (il controllo del piano li confronta con gli addebiti)",
+    "balloon": "prestito con maxi rata: il capitale, il tasso e la durata non sono ricavati dalla rata, registrali dal piano del finanziatore",
     "principalNotDerivable": "il capitale iniziale non si può ricavare dal solo debito residuo: riprendilo dall'offerta del prestito",
     "method": {
       "median": "mediana degli addebiti bancari osservati",
@@ -724,8 +725,13 @@
     "source": {
       "schedule": "dal piano di ammortamento",
       "scheduleApprox": "dal piano di ammortamento (approssimato: tasso variabile)",
-      "memory": "dalla memoria: la rata nel giorno della data di inizio"
-    }
+      "memory": "dalla memoria: la rata nel giorno della data di inizio",
+      "balloon": "dalla memoria: la maxi rata alla data di fine"
+    },
+    "balloonReminderTitle_one": "{{who}}: {{count}} mese alla maxi rata",
+    "balloonReminderTitle_many": "{{who}}: {{count}} mesi alla maxi rata",
+    "balloonReminderTitle_other": "{{who}}: {{count}} mesi alla maxi rata",
+    "balloonReminderNote": "{{balloon_amount}} in scadenza il {{due_date}}"
   },
   "loanAlert": {
     "missed": {
@@ -786,6 +792,12 @@
     "loaMileageMissing": {
       "title": "{{lender}}: registra i chilometri attuali",
       "body": "Nei 6 mesi prima della fine del contratto i chilometri contano: registra il contachilometri (data e km) così il coach può stimare il costo dei chilometri in eccesso."
+    },
+    "balloon": {
+      "title_one": "{{lender}}: maxi rata finale tra {{count}} giorno",
+      "title_many": "{{lender}}: maxi rata finale tra {{count}} giorni",
+      "title_other": "{{lender}}: maxi rata finale tra {{count}} giorni",
+      "body": "L'ultima rata di questo prestito è di {{balloon_amount}}, in scadenza il {{due_date}}. Verifica come sarà pagata e chiedi al finanziatore quali opzioni prevede il contratto, e entro quando."
     }
   },
   "memoryCheck": {
@@ -1207,6 +1219,8 @@
     "nothingLeft": "dopo quella data non resta nessuna rata",
     "payoff": "l'importo copre tutto il capitale: chiedi al finanziatore un conteggio di estinzione (capitale + interessi maturati + penale)",
     "deferralNotModelled": "un rimborso anticipato durante un preammortamento non è modellato: chiedi al finanziatore",
+    "balloonNotModelled": "un rimborso anticipato di un prestito con maxi rata non è modellato (può ridurre le rate o la maxi rata): chiedi al finanziatore",
+    "balloonRenegotiation": "la rinegoziazione di un prestito con maxi rata non è modellata: chiedi al finanziatore",
     "missingInsurance": "la rata dell'assicurazione (o il suo tasso e la base di calcolo)",
     "missingSchedule": "il piano di ammortamento",
     "flatInsurance": "un premio assicurativo fisso non si riduce con un rimborso parziale, a meno che il finanziatore lo ricalcoli: solo i mesi risparmiati (mantenendo la rata) cambiano quanto si paga di assicurazione",
@@ -1231,6 +1245,7 @@
     "declaredRolled": "il debito residuo dichiarato differisce dal piano teorico: la cifra dichiarata è portata avanti dalla sua data",
     "declaredAsIs": "il debito residuo dichiarato differisce dal piano e non si può portare avanti: la cifra dichiarata è usata così com'è; le rate elencate sono quelle teoriche",
     "annuity": "prestito a rata costante, interessi = capitale x tasso nominale / 12 per rata",
+    "balloon": "prestito con maxi rata: l'ultima rata è di {{balloon_amount}}, le altre rimborsano solo una parte del capitale",
     "firstDue": "prima rata il {{first_date}}",
     "firstDueDay": "prima rata il {{first_date}}, addebitata il giorno {{day}}",
     "deferralPartial_one": "preammortamento di {{count}} mese (solo interessi): il capitale non cambia; l'assicurazione si paga comunque",
@@ -1251,7 +1266,8 @@
       "startDate": "la data di inizio",
       "endDateOrTerm": "la data di fine o la durata in mesi",
       "principalPositive": "il capitale iniziale (deve essere positivo)",
-      "deferralShorter": "il preammortamento (deve essere più breve della durata)"
+      "deferralShorter": "il preammortamento (deve essere più breve della durata)",
+      "balloonTooLarge": "la maxi rata finale (troppo alta per questo capitale, tasso e durata)"
     }
   },
   "subs": {

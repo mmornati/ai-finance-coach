@@ -158,6 +158,7 @@ Thresholds of the deterministic analytics. Every key is optional and commented o
     | `recurring_min_occurrences` | `3` | payments needed for a series (yearly: 2, low confidence) |
     | `recurring_ended_factor` | `1.5` | no payment for 1.5 × the cadence = ended |
     | `recurring_variable_categories` | energy, water, telecom | bills whose amount varies |
+    | `recurring_variable_income_categories` | `income.salary` | monthly pay whose amount varies (commissions), projected at its lower quartile; `[]` turns it off |
     | `recurring_yearly_pair_groups` | subscriptions, insurance, housing, taxes ... | groups where two payments a year apart can form a yearly series |
     | `price_change_threshold_pct` / `price_change_min_abs` | `3.0` / `0.50` | a price change is at least 3 % and 0.50 EUR |
     | `price_change_variable_pct` | `20.0` | variable bills: only 20 % moves count |

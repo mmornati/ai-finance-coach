@@ -203,6 +203,12 @@ def infer_loan(lb, obs: list[Payment], today: dt.date) -> Inference:
         add("monthly_payment", round(P_c / 100, 2), "high" if o["stable"] else "medium",
             server_msg("infer.method.median", "median of the observed bank payments") if o["stable"] else
             server_msg("infer.method.latest", "latest observed bank payment"))
+    if lb.balloon_amount:
+        # the annuity equations below do not hold: only the observed payment is suggested
+        res.note(server_msg("infer.balloon", "a balloon loan: the capital, the rate and the term are not solved from the instalment, record them "
+                            "from the lender's table"))
+        res.fields = fields
+        return res
     C = lb.principal
     r_pct = lb.rate.nominal if lb.rate and lb.rate.nominal is not None else None
     n = S.term_of(lb)

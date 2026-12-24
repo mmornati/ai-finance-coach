@@ -15,6 +15,7 @@ interface Spec { key: string; label: string; type: FT; options?: [string, string
 
 const isLease = (v: Record<string, string>) => v.kind === "loa" || v.kind === "lld";
 const notLease = (v: Record<string, string>) => !isLease(v);
+const canBalloon = (v: Record<string, string>) => v.kind === "car_loan" || v.kind === "consumer_loan";
 const holdsEmployer = (v: Record<string, string>) => v.kind === "employee_savings_plan" || v.kind === "pension";
 const isVariable = (v: Record<string, string>) => v["rate.type"] === "variable" || v["rate.type"] === "mixed";
 
@@ -51,6 +52,7 @@ function buildSpecs(t: TFunction): Record<Kind, Spec[]> {
     { key: "insurance.delegated", label: t("itemForm.field.insuranceDelegated"), type: "bool", when: notLease },
     { key: "deferral.months", label: t("itemForm.field.deferralMonths"), type: "int", when: notLease },
     { key: "deferral.kind", label: t("itemForm.field.deferralKind"), type: "select", options: [["partial", t("itemForm.option.deferralKind.partial")], ["total", t("itemForm.option.deferralKind.total")]], when: notLease },
+    { key: "balloon_amount", label: t("itemForm.field.balloonAmount"), type: "number", hint: t("itemForm.field.balloonAmountHint"), when: canBalloon },
     { key: "outstanding", label: t("itemForm.field.outstanding"), type: "number", hint: t("itemForm.field.outstandingHint"), when: notLease },
     { key: "outstanding_as_of", label: t("itemForm.field.outstandingAsOf"), type: "date", when: notLease },
     { key: "debited_account", label: t("itemForm.field.debitedAccount"), type: "account", hint: t("itemForm.field.debitedAccountHint") },
