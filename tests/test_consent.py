@@ -198,13 +198,13 @@ def test_unknown_consent_is_amber_in_health_and_warns_but_does_not_fail_the_job(
     c = connect(cfg, insecure=True, create=True)
     add_bank(c, "s1", "Bank", "FR", [("a1", "FR76", "A1")], until(90))
     fc = FakeClient(live={"s1": ApiError(404, "no such session")})
-    cm.refresh_live(c, fc, out=lambda *_: None)
+    cm.refresh_live(c, fc, NOW, out=lambda *_: None)
     con_ = cm.list_consents(c, NOW)[0]
     assert con_.status == "unknown" and "UNKNOWN" in cm.describe(con_) and cm.warnings(c, NOW)
-    c.execute("INSERT INTO sync_log VALUES ('a1', ?, 1, 0, 1, 'x')", (datetime.now(timezone.utc).isoformat(timespec="seconds"),))
-    rep = hm.health(c, 4, 2)
+    c.execute("INSERT INTO sync_log VALUES ('a1', ?, 1, 0, 1, 'x')", (NOW.isoformat(timespec="seconds"),))
+    rep = hm.health(c, 4, 2, now=NOW)
     a = rep.banks[0].accounts[0]
     assert a.level == "amber" and rep.ok and any("unknown" in p for p in a.problems)
     fc = FakeClient(live={"s1": {"status": "AUTHORIZED"}})
-    cm.refresh_live(c, fc, out=lambda *_: None)
+    cm.refresh_live(c, fc, NOW, out=lambda *_: None)
     assert cm.list_consents(c, NOW)[0].status == "ok"
