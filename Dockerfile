@@ -22,7 +22,7 @@ COPY web/ ./
 # vite.config.ts writes the build to ../src/coach/api/static, that is /build/src/coach/api/static
 RUN pnpm build
 
-FROM python:3.14-slim-bookworm@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d AS build
+FROM python:3.14-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85 AS build
 ENV PIP_NO_CACHE_DIR=1 PIP_DISABLE_PIP_VERSION_CHECK=1 UV_LINK_MODE=copy
 RUN pip install uv==0.13.0
 WORKDIR /src
@@ -59,7 +59,7 @@ RUN mkdir -p /out/bin \
          tar xzf "$tgz" && install -m 0755 package/claude /out/bin/claude; \
        fi
 
-FROM python:3.14-slim-bookworm@sha256:e60ad028afdcdd14772a3d46decf0eaf616720f9102aeb4397a2045ff6718c3d AS runtime
+FROM python:3.14-slim-bookworm@sha256:4d84f2ac464feeb211ba2fdc3e8766446938404b01ab71b16171404119d20b85 AS runtime
 RUN apt-get update \
     && apt-get install -y --no-install-recommends git \
     && rm -rf /var/lib/apt/lists/* \
